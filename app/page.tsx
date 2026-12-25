@@ -54,7 +54,7 @@ export default async function HomePage() {
     ...(settings.heroImage && { image: settings.heroImage }),
   };
   const beach = tours.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
-  const stops: SpotId[] = ["sky", "harbour", "village", "bay", "mangroves", "wetland", "reef", "pitch", ...(beach ? ["beach" as const] : []), "leaving"];
+  const stops: SpotId[] = ["sky", "harbour", "village", "kamanaa", "mosque", "ship", "mangroves", "wetland", "reef", "pitch", ...(beach ? ["beach" as const] : []), "leaving"];
 
   return (
     <SiteShell askInFooter={false}>
@@ -100,10 +100,22 @@ export default async function HomePage() {
         <p><Link href="/businesses" className="text-link">See every place on Baarah</Link></p>
       </Stop>
 
-      <Stop at="bay" anchor="history">
-        <h2>The ship that was hidden in the mangroves</h2>
+      <Stop at="kamanaa">
+        <h2>Kamanaa Magu</h2>
+        <p>This road is part of Baarah&apos;s heritage. It runs straight across the island, from the village to the beach on the ocean side.</p>
+      </Stop>
+
+      <Stop at="mosque">
+        <h2>The old Friday mosque</h2>
+        <p>Baarashu Hukuru Miskiy stands on a white coral-stone base, with timber lattice walls and its own small minaret.</p>
+        <p>It is said to date from the 1690s, in the reign of Sultan Muhammad IV. It was repaired in 2002.</p>
+        <p className="muted">Dress modestly, and ask before you go in.</p>
+      </Stop>
+
+      <Stop at="ship" anchor="history">
+        <h2>Where Kalhuohfummi was built</h2>
         <p>In the 1500s the Portuguese ruled the Maldives from Malé. Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
-        <p>Island tradition says she was built here, out of sight in Baarah&apos;s mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
+        <p>Islanders say she was built on this spot, out of sight among the mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
       </Stop>
 
       <Stop at="mangroves" anchor="nature">

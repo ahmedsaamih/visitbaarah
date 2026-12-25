@@ -24,8 +24,10 @@ export const VILLAGE: [number, number][] = [[413, -557], [638, -500], [708, -450
 export const SPOTS = {
   sky: { label: "Baarah", pin: [0, 0], look: [-60, 0, 40], turn: -14, tilt: 47, far: 3500, phone: 1.75 },
   harbour: { label: "The harbour", side: "left", pin: [98, -70], look: [40, 0, -70], turn: -128, tilt: 25, far: 784, phone: 1.25, rings: [[[-300, -425], [-200, -500], [-50, -500], [175, -475], [230, -350], [212, -100], [125, 100], [-50, 250], [-175, 270], [-300, 125], [-350, -50], [-355, -150], [-500, -300], [-525, -375]]] },
-  village: { label: "The village", side: "right", pin: [420, -120], look: [390, 0, -90], turn: 28, tilt: 35, far: 728, phone: 1.2, rings: [VILLAGE] },
-  bay: { label: "The hidden lagoon", side: "left", pin: [-655, 205], look: [-722, 7, 150], turn: 62, tilt: 17, far: 168, phone: 1.25, rings: [[[-775, 50], [-700, 50], [-625, 200], [-475, 225], [-400, 400], [-600, 375], [-750, 325], [-812, 200]]], unconfirmed: true },
+  village: { label: "The people", side: "right", pin: [420, -120], look: [390, 0, -90], turn: 28, tilt: 35, far: 728, phone: 1.2, rings: [VILLAGE] },
+  kamanaa: { label: "Kamanaa Magu", side: "right", pin: [919, 163], look: [850, 0, 148], turn: 82, tilt: 27, far: 400, phone: 1.25 },
+  mosque: { label: "The old mosque", side: "right", pin: [474, 72], look: [470, 2.5, 66], turn: -48, tilt: 19, far: 50, phone: 1.45 },
+  ship: { label: "Where Kalhuohfummi was built", side: "left", pin: [279, -294], look: [274, 3, -291], turn: 138, tilt: 17, far: 88, phone: 1.3 },
   mangroves: { label: "The mangrove lagoons", side: "right", pin: [-300, 965], look: [-300, 0, 950], turn: 236, tilt: 28, far: 504, phone: 1.25, rings: [lagoonSouthWest, lagoonSouth] },
   wetland: { label: "The protected wetland", side: "right", pin: [1020, -330], look: [1000, 0, -300], turn: 14, tilt: 28, far: 602, phone: 1.25, rings: [lagoonEast] },
   reef: { label: "Baarah Corner", side: "left", pin: [-1440, -560], look: [-1440, -11, -560], turn: -84, tilt: 3, far: 28, phone: 1.1, unconfirmed: true },

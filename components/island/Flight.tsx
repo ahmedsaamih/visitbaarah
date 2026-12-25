@@ -51,12 +51,20 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       // Names stay off the words: beside them on wide screens, above them on phones
       const wide = innerWidth >= 900, text = document.querySelector(`[data-stop="${stops[now]}"] .stop-card`)!.getBoundingClientRect();
       const clear = { left: wide && text.bottom > 0 && text.top < innerHeight ? text.right + 24 : 8, bottom: !wide && text.bottom > 0 && text.top < innerHeight ? Math.min(innerHeight, text.top) - 24 : box.clientHeight - 20 };
-      for (const pin of pins.current!.children as HTMLCollectionOf<HTMLElement>) {
-        const id = pin.dataset.pin as SpotId, p = w.flying ? null : w.project(id);
-        const on = !!p && p.x > clear.left && p.x < box.clientWidth - 8 && p.y > (wide ? 84 : 146) && p.y < clear.bottom;
-        pin.classList.toggle("on", on); pin.tabIndex = -1;
-        if (p) { const room = (widths.get(id) ?? widths.set(id, (pin.firstElementChild as HTMLElement).offsetWidth + 24).get(id)!), side = (SPOTS[id] as { side?: string }).side; pin.className = `${on ? "on" : ""} ${p.x > box.clientWidth - room ? "left" : p.x < clear.left + room ? "right" : side}`; }
-        if (p) pin.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      // The place being visited gets its name first. A name that would cover another one shrinks to its dot
+      const taken: [number, number, number, number][] = [], free = (a: number, b: number, c: number, d: number) => a > 4 && c < box.clientWidth - 4 && taken.every(([e, f, g, h]) => c < e || a > g || d < f || b > h);
+      const all = [...(pins.current!.children as HTMLCollectionOf<HTMLElement>)].sort((a, b) => Number(b.dataset.pin === stops[now]) - Number(a.dataset.pin === stops[now]));
+      const spots = all.map((pin) => { const id = pin.dataset.pin as SpotId, p = w.flying ? null : w.project(id); return { pin, id, p, on: !!p && p.x > clear.left && p.x < box.clientWidth - 8 && p.y > (wide ? 84 : 146) && p.y < clear.bottom }; });
+      for (const { p, on } of spots) if (p && on) taken.push([p.x - 9, p.y - 9, p.x + 9, p.y + 9]);
+      for (const { pin, id, p, on } of spots) {
+        pin.tabIndex = -1;
+        if (!p) { pin.className = ""; continue; }
+        const long = widths.get(id) ?? widths.set(id, (pin.firstElementChild as HTMLElement).offsetWidth).get(id)!, first = (SPOTS[id] as { side?: string }).side === "left" ? "left" : "right";
+        const area = (side: string): [number, number, number, number] => side === "left" ? [p.x - 14 - long, p.y - 15, p.x - 12, p.y + 15] : [p.x + 12, p.y - 15, p.x + 14 + long, p.y + 15];
+        const side = on ? [first, first === "left" ? "right" : "left"].find((q) => free(...area(q)) && area(q)[0] > clear.left - 12) : undefined;
+        if (side) taken.push(area(side));
+        pin.className = `${on ? "on" : ""} ${side ?? `${first} dot`}`;
+        pin.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
       }
       map.current!.classList.toggle("on", !overview);
       const { x, z } = w.target; dot.current!.style.transform = `translate(${(clamp(x / 3600 + 0.5) * 100).toFixed(1)}cqw, ${(clamp(z / 3600 + 0.5) * 100).toFixed(1)}cqw)`;

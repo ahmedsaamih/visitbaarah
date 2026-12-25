@@ -105,6 +105,7 @@ const roadNear = ([x, z], max) => roads.reduce((m, r) => Math.min(m, toLine([x, 
 
 // 5. Houses: real outlines, each turned into the tightest rectangle. Roof colours follow aerial photos of the village
 const houses = [];
+const MOSQUE = [470, 66], SHIPYARD = [279.5, -294]; // given by the owner
 const TIN = [[168, 170, 170], [188, 190, 188], [146, 148, 150], [206, 207, 203]], RUST = [[134, 88, 66], [120, 74, 58]], PAINTED = [[96, 142, 134], [112, 146, 166], [78, 112, 94]];
 for (const { ar, pts } of JSON.parse(fs.readFileSync("houses.json"))) {
   if (ar < 9 || pts.length < 4) continue;
@@ -114,6 +115,7 @@ for (const { ar, pts } of JSON.parse(fs.readFileSync("houses.json"))) {
     if (!best || size < best.size) best = { size, a, w: x1 - x0, d: y1 - y0, x: ((x0 + x1) / 2) * c - ((y0 + y1) / 2) * s, z: ((x0 + x1) / 2) * s + ((y0 + y1) / 2) * c };
   }
   const fit = Math.sqrt(Math.max(0.6, ar / best.size)), long = best.w >= best.d, w = (long ? best.w : best.d) * fit, d = (long ? best.d : best.w) * fit;
+  if (Math.hypot(best.x - MOSQUE[0], best.z - MOSQUE[1]) < 8) { console.log("old mosque", best); continue; } // has its own model
   if (shoreAt(best.x, best.z) > -4) continue; // boats and piers were outlined too
   const t = rand(), roof = ar > 230 ? (t < 0.4 ? PAINTED[0] : TIN[1]) : t < 0.66 ? TIN[Math.floor(rand() * 4)] : t < 0.86 ? RUST[Math.floor(rand() * 2)] : t < 0.97 ? PAINTED[Math.floor(rand() * 3)] : [168, 82, 62];
   houses.push({ x: best.x, z: best.z, w, d, a: -(best.a + (long ? 0 : Math.PI / 2)), h: ar < 22 ? 2.3 : ar > 230 ? 4 : rand() < 0.07 ? 5.6 : 2.7 + rand() * 0.5, roof: roof.map((v) => v * (0.94 + rand() * 0.1)) });
@@ -137,6 +139,7 @@ for (let z = -1400; z < 1400; z += 8.6) for (let x = -1400; x < 1400; x += 8.6) 
   const bank = at(toInland, px, pz) < 16; // mangroves lean out over the lagoon edge
   if (s > (bank ? 1.2 : -5)) continue;
   const g = greenness(px, pz), wet = at(toInland, px, pz), open = at(toSea, px, pz), town = inside([px, pz], VILLAGE);
+  if (Math.hypot(px - MOSQUE[0], pz - MOSQUE[1]) < 17 || Math.hypot(px - SHIPYARD[0], pz - SHIPYARD[1]) < 23) continue;
   const lived = town || nearHouse(px, pz, 24);
   if (inside([px, pz], PITCH) || g < (lived ? 0.3 : bank ? 0.3 : 0.62) || rand() > step(lived || bank ? 0.22 : 0.5, lived || bank ? 0.5 : 0.8, g) || roadNear([px, pz], 50) < (lived ? 3.6 : 5.5) || (lived && hits(px, pz, 0.9))) continue;
   // Coconut palms stand in groves, as in the aerial photos: behind the harbour beach, along the shore and the lagoons, and in clumps inland
@@ -193,6 +196,7 @@ for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
     if (x > 150 && x < 340 && z > -350 && z < -10) { const k = 1 - step(1.7, 2.2, toLine([x, z], shorePath)); c = c.map((v, q) => v * (1 - k) + [186, 182, 172][q] * (0.96 + n1 * 0.08) * k); }
     c = c.map((v, q) => (v > 172 ? 172 + (v - 172) * 0.42 : v) * [1, 0.98, 0.92][q]); // sand: warm and soft, not white
     const mud = step(9, 1, at(toInland, x, z)) * (0.55 + n2 * 0.4); c = c.map((v, q) => v * (1 - mud) + [92, 86, 64][q] * (0.85 + n1 * 0.3) * mud); // wet, dark margin of the lagoons
+    if (Math.abs(x - MOSQUE[0]) < 24 && Math.abs(z - MOSQUE[1]) < 24) { const k = step(16, 13, Math.hypot(x - MOSQUE[0], z - MOSQUE[1]) + (n2 - 0.5) * 2) * 0.85; c = c.map((v, q) => v * (1 - k) + [158, 156, 150][q] * (0.86 + n1 * 0.28) * k); } // coral gravel yard
     if (inside([x, z], PITCH)) c = [188, 170, 128].map((v, q) => v * (1 + (n2 - 0.5) * 0.12) + (Math.floor(x / 9) % 2 ? 4 : 0) - q);
     for (let q = 0; q < 3; q++) out[q] += c[q] * (1 - shade[k]) * (1 - wet);
   }

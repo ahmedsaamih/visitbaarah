@@ -107,7 +107,7 @@ function hull(s: Shape, long: number, wide: number, high: number, rise: number, 
   const rings: V[][] = [], n = 11;
   for (let i = 0; i <= n; i++) { const t = i / n, w = wide * Math.pow(Math.sin(Math.PI * Math.min(0.98, 0.16 + t * 0.84)), 0.62) * (t > 0.99 ? 0.05 : 1), z = (t - 0.5) * long, top = high + rise * Math.pow(Math.max(0, t - 0.55) / 0.45, 2.2) + rise * 0.35 * Math.pow(Math.max(0, 0.3 - t) / 0.3, 2); rings.push([[-w, top, z + (t > 0.9 ? rise * 0.4 : 0)], [-w * 0.93, high * 0.5, z], [-w * 0.55, -0.5, z], [w * 0.55, -0.5, z], [w * 0.93, high * 0.5, z], [w, top, z + (t > 0.9 ? rise * 0.4 : 0)]]); }
   s.loft(rings, (_, i) => (i === 0 || i === 4 ? stripe : outer), false);
-  for (let i = 1; i <= n; i++) s.quad([-Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], [-Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], deck);
+  for (let i = 1; i < n; i++) s.quad([-Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], [-Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], deck);
   s.quad(rings[0][0], rings[0][5], rings[0][3], rings[0][2], outer);
 }
 export function dhoni(stripe: V) {
@@ -132,6 +132,42 @@ export function sailingShip() {
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const c: V = j % 3 === 2 ? [0.9, 0.84, 0.71] : cloth; s.quad(at(i / n, j / n), at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n), c); }
   s.tube([0, 16.6, 1.6], [0, 5.6, 12.4], 0.035, 0.035, rope, 3).tube([0, 16.6, 1.6], [2.4, 2.4, -7], 0.035, 0.035, rope, 3).tube([0, 16.6, 1.6], [-2.4, 2.4, -7], 0.035, 0.035, rope, 3);
   s.box(-1.9, 1.4, -10, 1.9, 3.2, -6.4, wood).tube([-1.4, 1.8, 6], [1.4, 1.8, 6], 0.18, 0.18, dark, 4);
+  return s.build();
+}
+/** Kalhuohfummi on the beach, half built: hull on timbers, bare ribs, no mast yet. An illustration, not a record. */
+export function shipyard() {
+  const s = new Shape(), wood: V = [0.52, 0.36, 0.22], dark: V = [0.36, 0.24, 0.15], fresh: V = [0.70, 0.55, 0.36];
+  hull(s, 23, 3.1, 1.5, 3.4, wood, dark, [0.60, 0.46, 0.30]);
+  for (let i = 0; i < 11; i++) { const t = 0.12 + i * 0.075, z = (t - 0.5) * 23, w = 3.1 * Math.pow(Math.sin(Math.PI * (0.16 + t * 0.84)), 0.62); for (const x of [-1, 1]) s.tube([x * w * 0.95, 1.1, z], [x * w * 1.04, 3 + Math.max(0, t - 0.6) * 5, z], 0.11, 0.08, fresh, 4); } // ribs waiting for planks
+  for (const z of [-7.5, -3, 1.5, 6]) { s.box(-2.6, -1.3, z - 0.22, 2.6, -0.55, z + 0.22, dark); for (const x of [-1, 1]) s.tube([x * 4.6, -1.3, z], [x * 2.7, 1.3, z], 0.12, 0.1, fresh, 4); } // keel blocks and props
+  for (let i = 0; i < 9; i++) s.box(6.4 + (i % 3) * 0.5, -1.3 + Math.floor(i / 3) * 0.26, -4.5 + (i % 2) * 0.4, 6.8 + (i % 3) * 0.5, -1.08 + Math.floor(i / 3) * 0.26, 3.4 + (i % 2) * 0.5, i % 2 ? fresh : wood); // planks
+  s.tube([-7.5, -1.05, -3], [-6.2, -1.05, 4], 0.32, 0.26, dark, 6).tube([-8.3, -1.05, -2], [-7.2, -1.05, 4.6], 0.28, 0.24, wood, 6); // logs
+  return s.build();
+}
+/** Baarashu Hukuru Miskiy, after photographs: white coral-stone base, timber lattice walls, two-tier tiled roof, minaret and well. */
+export function oldMosque() {
+  const s = new Shape(), stone: V = [0.88, 0.86, 0.80], worn: V = [0.70, 0.68, 0.63], beam: V = [0.24, 0.14, 0.09], back: V = [0.13, 0.08, 0.06], lath: V = [0.50, 0.32, 0.22], tile: V = [0.50, 0.19, 0.14], ridge: V = [0.40, 0.14, 0.11];
+  const X = 4.1, Z = 5;
+  s.box(-X - 0.45, 0, -Z - 0.45, X + 0.45, 0.35, Z + 0.45, worn).box(-X - 0.2, 0.35, -Z - 0.2, X + 0.2, 0.95, Z + 0.2, stone).box(-X - 0.3, 0.95, -Z - 0.3, X + 0.3, 1.12, Z + 0.3, stone);
+  s.box(-X, 1.12, -Z, X, 3.35, Z, back);
+  const wall = (along: number, at: (u: number, y: number, out: number) => V) => { // posts, rails and crossed laths
+    const n = Math.round(along / 0.92), w = along / n;
+    const bar = (u0: number, y0: number, u1: number, y1: number, t: number, out: number, c: V) => { const l = Math.hypot(u1 - u0, y1 - y0), nx = (-(y1 - y0) / l) * t, ny = ((u1 - u0) / l) * t; s.quad(at(u0 - nx, y0 - ny, out), at(u1 - nx, y1 - ny, out), at(u1 + nx, y1 + ny, out), at(u0 + nx, y0 + ny, out), c); };
+    for (let i = 0; i <= n; i++) bar(i * w - along / 2, 1.12, i * w - along / 2, 3.35, 0.075, 0.07, beam);
+    for (const y of [1.18, 2.62, 3.3]) bar(-along / 2, y, along / 2, y, 0.07, 0.08, beam);
+    for (let i = 0; i < n; i++) { const u = i * w - along / 2, door = i === Math.floor(n / 2); for (const [y0, y1, k] of [[1.25, 2.55, 3], [2.69, 3.23, 2]] as const) { if (door && y0 < 2) continue; const h = y1 - y0; for (let q = 1 - k; q < k; q++) for (const d of [-1, 1]) { const a = Math.max(0, q / k), b = Math.min(1, (q + k) / k); if (b - a < 0.05) continue; const p = (t: number): [number, number] => { const uu = u + 0.08 + (w - 0.16) * (d > 0 ? t : 1 - t); return [uu, y0 + h * Math.min(1, Math.max(0, t - q / k))]; }; const A = p(a), B = p(b); bar(A[0], A[1], B[0], B[1], 0.024, 0.04, lath); } } }
+  };
+  wall(2 * X, (u, y, o) => [u, y, Z + o]); wall(2 * X, (u, y, o) => [-u, y, -Z - o]); wall(2 * Z, (u, y, o) => [X + o, y, -u]); wall(2 * Z, (u, y, o) => [-X - o, y, u]);
+  const slope = (x0: number, z0: number, y0: number, x1: number, z1: number, y1: number) => { // hipped tier in tile courses
+    const rows = 7, ring = (t: number): V[] => { const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, y = y0 + (y1 - y0) * t; return [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z]]; };
+    for (let r = 0; r < rows; r++) { const a = ring(r / rows), b = ring((r + 1) / rows), m = r % 2 ? 0.96 : 1.03; for (let i = 0; i < 4; i++) s.quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i], [tile[0] * m, tile[1] * m, tile[2] * m]); }
+    const a = ring(0), b = ring(1); for (let i = 0; i < 4; i++) s.tube(a[i], b[i], 0.1, 0.1, ridge, 4);
+  };
+  slope(X + 1, Z + 1, 3.2, X - 0.7, Z - 0.7, 4.35); s.box(-X + 0.8, 4.2, -Z + 0.8, X - 0.8, 4.75, Z - 0.8, back); slope(X - 0.1, Z - 0.1, 4.6, 0.12, 1.1, 6.6); s.tube([0, 6.62, 1.1], [0, 6.62, -1.1], 0.13, 0.13, ridge, 5);
+  s.box(-1, 0, Z + 0.4, 1, 0.35, Z + 1.7, worn).box(-1, 0.35, Z + 0.4, 1, 0.7, Z + 1.1, stone); // steps
+  s.box(8, 0, -3.4, 11.8, 0.3, 0.4, worn).box(8.3, 0.3, -3.1, 11.5, 1.7, 0.1, stone).box(8.15, 1.7, -3.25, 11.65, 1.88, 0.25, worn).box(8.3, 1.88, -3.1, 11.5, 4.3, 0.1, stone).box(8.1, 4.3, -3.3, 11.7, 4.55, 0.3, worn); // minaret
+  s.tube([-8.6, 0, 6], [-8.6, 1.15, 6], 1.25, 1.25, [0.55, 0.55, 0.53], 14).tube([-8.6, 1.15, 6], [-8.6, 1.32, 6], 1.36, 0.05, tile, 14); // well
+  s.box(5.2, 0, 7.6, 7.2, 0.8, 9, stone).box(5.05, 0.8, 7.45, 7.35, 0.95, 9.15, tile);
   return s.build();
 }
 export function person() {

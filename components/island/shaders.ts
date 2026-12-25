@@ -242,6 +242,11 @@ varying vec3 vP, vC;
 void main() {
   vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); if (dot(n, cameraPosition - vP) < 0.) n = -n;
   vec3 c = vC * light(n) * 1.15;
+#ifdef AGED
+  // Rain streaks, lichen and chipped lime on old stone and timber
+  vec2 q = vec2(vP.x + vP.z, vP.y * 1.0); float a1 = cloud(q * vec2(1.7, .55)), a2 = cloud(vec2(vP.x - vP.z, vP.y) * 4.3 + 7.), pale = smoothstep(.45, .7, min(vC.g, vC.b));
+  c *= mix(.90 + .2 * a2, .62 + .62 * a1 * (.55 + .8 * a2), pale); c = mix(c, c * vec3(.74,.76,.66), pale * smoothstep(.55, .85, a1) * .7);
+#endif
   if (uUnder > .5) {
     vec2 q = vP.xz * .55; float w = 1. - abs(noise(q + uTime * .5) + noise(q * 1.3 - uTime * .4) - 1.);
     c = vC * (.60 + .42 * max(n.y, 0.)) + vC * pow(w, 9.) * .7 * max(n.y, 0.);

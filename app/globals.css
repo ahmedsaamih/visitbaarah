@@ -126,6 +126,7 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .pins a::after { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }
   .pins span { position: absolute; top: 0; translate: 0 -50%; left: 14px; padding: 7px 10px; border-radius: 15px; background: rgb(8 32 46 / .82); white-space: nowrap; }
   .pins .left span { left: auto; right: 14px; }
+  .pins .dot:not(:hover) span { opacity: 0; }
   .pins a:hover span { background: var(--leaf); }
   .minimap { position: absolute; top: 86px; right: 14px; width: 76px; height: 76px; border: 3px solid #fff; border-radius: 50%; overflow: hidden; container-type: size; background: url("/island/map.webp") center / cover; box-shadow: 0 4px 16px rgb(0 20 40 / .35); opacity: 0; transition: opacity .4s; }
   .flight.ready .minimap.on { opacity: 1; }
