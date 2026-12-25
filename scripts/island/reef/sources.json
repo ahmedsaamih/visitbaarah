@@ -1,0 +1,119 @@
+[
+  {
+    "model": "shark",
+    "id": "7321bcd1",
+    "title": "Reef Shark",
+    "author": "JuanyIgual",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-7321bcd170d64cc9bf3a824ccb1383ac",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-018/7321bcd170d64cc9bf3a824ccb1383ac.glb"
+  },
+  {
+    "model": "manta",
+    "id": "7632eca5",
+    "title": "Rigged manta ray",
+    "author": "Dirk.z",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-7632eca548744f7f8cdc38f3c399f9c8",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-107/7632eca548744f7f8cdc38f3c399f9c8.glb"
+  },
+  {
+    "model": "turtle",
+    "id": "bd6c9327",
+    "title": "Hawksbill Turtle",
+    "author": "Bindestrek",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-bd6c9327fd52469782f055a182659bd2",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-028/bd6c9327fd52469782f055a182659bd2.glb"
+  },
+  {
+    "model": "snapper",
+    "id": "fcd035d6",
+    "title": "CC0 オキフエダイ 🐟 Blacktail Snapper, Lutjanus fulvus",
+    "author": "ffish.asia / floraZia.com",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-fcd035d681c74e1ea597cefb5caec202",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-151/fcd035d681c74e1ea597cefb5caec202.glb"
+  },
+  {
+    "model": "butterfly",
+    "id": "f96d04dc",
+    "title": "Copperband Butterflyfish",
+    "author": "Dsanchez13",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-f96d04dc6ccb4fe4861622ea24fae361",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-056/f96d04dc6ccb4fe4861622ea24fae361.glb"
+  },
+  {
+    "model": "surgeon",
+    "id": "5d3bbc2a",
+    "title": "Tropical Fish Acanthurus Xanthopterus",
+    "author": "mRiot",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-5d3bbc2aa3174b5b8f6753989b122d82",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-052/5d3bbc2aa3174b5b8f6753989b122d82.glb"
+  },
+  {
+    "model": "branch",
+    "id": "a45268ba",
+    "title": "Madrepora formosa",
+    "author": "The Smithsonian Institution",
+    "licence": "CC0 1.0",
+    "source": "https://sketchfab.com/3d-models/none-a45268ba13fd4397b40a1c36f1554c7c",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-055/a45268ba13fd4397b40a1c36f1554c7c.glb"
+  },
+  {
+    "model": "cauliflower",
+    "id": "ec6c9d4d",
+    "title": "Pocillopora grandis",
+    "author": "The Smithsonian Institution",
+    "licence": "CC0 1.0",
+    "source": "https://sketchfab.com/3d-models/none-ec6c9d4d94ba4d4ea68e34bc99ce5131",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-043/ec6c9d4d94ba4d4ea68e34bc99ce5131.glb"
+  },
+  {
+    "model": "brain",
+    "id": "526ede8a",
+    "title": "Goniastrea Favulus",
+    "author": "The Smithsonian Institution",
+    "licence": "CC0 1.0",
+    "source": "https://sketchfab.com/3d-models/none-526ede8a83f943ee868d6991a6d5a533",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-017/526ede8a83f943ee868d6991a6d5a533.glb"
+  },
+  {
+    "model": "leaf",
+    "id": "fcb22179",
+    "title": "Leptoseris gardineri",
+    "author": "The Smithsonian Institution",
+    "licence": "CC0 1.0",
+    "source": "https://sketchfab.com/3d-models/none-fcb2217919ab47f7a57741e3ad2d60ba",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-088/fcb2217919ab47f7a57741e3ad2d60ba.glb"
+  },
+  {
+    "model": "lobed",
+    "id": "3bacf518",
+    "title": "Pocillopora meandrina",
+    "author": "thehydrous",
+    "licence": "CC BY 4.0",
+    "source": "https://sketchfab.com/3d-models/none-3bacf518167b46d78fef48ef9e0b7019",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-084/3bacf518167b46d78fef48ef9e0b7019.glb"
+  },
+  {
+    "model": "finger",
+    "id": "3b0705ef",
+    "title": "Madrepora humilis",
+    "author": "The Smithsonian Institution",
+    "licence": "CC0 1.0",
+    "source": "https://sketchfab.com/3d-models/none-3b0705ef74fb41fba4c9557277305335",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-115/3b0705ef74fb41fba4c9557277305335.glb"
+  },
+  {
+    "model": "table",
+    "id": "5e8f3939",
+    "title": "Madrepora hyacinthus",
+    "author": "The Smithsonian Institution",
+    "licence": "CC0 1.0",
+    "source": "https://sketchfab.com/3d-models/none-5e8f3939400d4753bcb8e4a43819473c",
+    "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-149/5e8f3939400d4753bcb8e4a43819473c.glb"
+  }
+]

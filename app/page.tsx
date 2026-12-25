@@ -192,6 +192,19 @@ export default async function HomePage() {
           <Link href="/businesses" className="btn line">Find a place to stay</Link>
         </div>
         <p className="credit">Island model based on Copernicus Sentinel data (2023&ndash;2026) and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a>, with house outlines from <a href="https://sites.research.google/gr/open-buildings/" target="_blank" rel="noopener noreferrer">Google Open Buildings</a> (CC BY 4.0). Trees, boats and the look of each house are illustrations.</p>
+        <details className="credit">
+          <summary>Sea life credits</summary>
+          <p>
+            <a href="https://sketchfab.com/3d-models/none-7321bcd170d64cc9bf3a824ccb1383ac" target="_blank" rel="noopener noreferrer">Reef shark</a> by JuanyIgual,
+            <a href="https://sketchfab.com/3d-models/none-7632eca548744f7f8cdc38f3c399f9c8" target="_blank" rel="noopener noreferrer">manta</a> by Dirk.z,
+            <a href="https://sketchfab.com/3d-models/none-bd6c9327fd52469782f055a182659bd2" target="_blank" rel="noopener noreferrer">hawksbill turtle</a> by Bindestrek,
+            <a href="https://sketchfab.com/3d-models/none-fcd035d681c74e1ea597cefb5caec202" target="_blank" rel="noopener noreferrer">blacktail snapper</a> by ffish.asia,
+            <a href="https://sketchfab.com/3d-models/none-f96d04dc6ccb4fe4861622ea24fae361" target="_blank" rel="noopener noreferrer">butterflyfish</a> by Dsanchez13,
+            <a href="https://sketchfab.com/3d-models/none-5d3bbc2aa3174b5b8f6753989b122d82" target="_blank" rel="noopener noreferrer">surgeonfish</a> by mRiot,
+            <a href="https://sketchfab.com/3d-models/none-3bacf518167b46d78fef48ef9e0b7019" target="_blank" rel="noopener noreferrer">lobed coral</a> by thehydrous, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified for this page.
+            Other corals: scans by The Smithsonian Institution (CC0).
+          </p>
+        </details>
       </Stop>
     </SiteShell>
   );

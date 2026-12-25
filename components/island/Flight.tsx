@@ -116,6 +116,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
         world = made; measure(); last = performance.now(); frame = requestAnimationFrame(draw);
         if (process.env.NEXT_PUBLIC_ISLAND_TEST) Object.assign(window, { island: { world: made, at: () => at, goal: progress } });
         setState("ready");
+        setTimeout(() => { if (!gone) void made.loadReef().then(() => { seen = -1; }).catch(() => {}); }, 1200); // the dive can wait until the island is up
       } catch { if (!gone) setState("failed"); } // the still picture and all the text stay
     })();
     const watch = new ResizeObserver(measure);

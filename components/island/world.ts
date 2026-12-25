@@ -5,6 +5,7 @@ import {
 } from "three";
 import * as glsl from "./shaders";
 import * as folk from "./people";
+import * as sea from "./reef";
 import * as make from "./shapes";
 import { KINDS, MANGROVE, PALM, leafPicture, leafyPalm, leafyTree } from "./trees";
 import { SPOTS, type Spot, type SpotId } from "./spots";
@@ -39,7 +40,7 @@ export class World {
   private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 220 }, uShare: { value: 1 }, uCrowd: { value: new Vector2(1, 0) }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
   private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
   private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
-  private swimmers: { mesh: Mesh; r: number; y: number; speed: number; phase: number; squash: number }[] = [];
+  private swimmers: sea.Swimmer[] = []; private seaPicture = { value: null as Texture | null }; private gone = false;
   private rings = new Map<number, ShaderMaterial>();
   private now: Pose | null = null; private trip: { from: Pose; start: number; to: number } | null = null; private drift = { x: 0, y: 0 };
   private width = 1; private height = 1; private phone = false; private ratio = 1; private device = 1; private level = 0; private trees = 1; private pace: number[] = []; private before = 0; private useless = 0; private settled = false; private waitUntil = 0; private filled = 0;
@@ -247,23 +248,39 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     });
   }
 
+  /** Sea floor, surface, light and drifting specks. The animals and corals follow once the island is on screen. */
   private addReef() {
-    const r = random(21), bed = (x: number, z: number) => { const out = -x, t = clamp((out + 14) / 60); return 2.4 - 14 * t * t * (3 - 2 * t) - 3 + Math.sin(x * 0.35 + z * 0.21) * 0.6 + Math.sin(z * 0.47 - x * 0.12) * 0.7; };
-    const floor = new make.Shape(), n = 64, size = 130, at = (i: number, j: number): [number, number, number] => { const x = (i / n - 0.5) * size, z = (j / n - 0.5) * size; return [x, bed(x, z), z]; };
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = 0.8 + (Math.sin(i * 0.9) * Math.cos(j * 0.7) + 1) * 0.1; floor.quad(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), [0.80 * k, 0.73 * k, 0.58 * k]); }
-    const seabed = new Mesh(floor.build(), this.solid()); seabed.position.copy(REEF); this.under.add(seabed);
-    const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), tints = [["#f0a878", "#f2c49a", "#c08fd6", "#e88a9a"], ["#d9b860", "#e09a78", "#c9a27e", "#e8c48e"], ["#d89a68", "#b8a878", "#e08a90", "#c9a070"]];
-    [0, 1, 2].forEach((kind) => { const each = this.phone ? 110 : 210, mesh = new InstancedMesh(make.coral(kind), this.solid(), each); for (let i = 0; i < each; i++) { const x = -26 + r() * 62, z = (r() - 0.5) * 84, s = 0.5 + r() * r() * (kind === 1 ? 2 : 2.4); mesh.setMatrixAt(i, m.compose(new Vector3(x, bed(x, z) - 0.05, z).add(REEF), q.setFromAxisAngle(up, r() * 6.28), new Vector3(s, s * (0.8 + r() * 0.5), s))); mesh.setColorAt(i, c.set(tints[kind][Math.floor(r() * 4)]).convertLinearToSRGB()); } mesh.frustumCulled = false; this.under.add(mesh); });
-    const shoal = new InstancedBufferGeometry(), base = make.fish().scale(0.62, 0.62, 0.62), many = this.phone ? 130 : 260, way = new Float32Array(many * 4), tint = new Float32Array(many * 3), hues = ["#f2c14e", "#3f8fd0", "#e9edf0", "#f08a4b"];
-    shoal.setAttribute("position", base.getAttribute("position"));
-    for (let i = 0; i < many; i++) { const kind = i % 4; way.set([r() * 1.1 + kind * 1.7, 4 + kind * 2.6 + r() * 3.5, 1 + kind * 0.7 + r() * 2.4, (0.10 + kind * 0.02) * (kind % 2 ? 1 : -1)], i * 4); c.set(hues[kind]).convertLinearToSRGB(); tint.set([c.r, c.g, c.b], i * 3); }
-    shoal.setAttribute("aWay", new InstancedBufferAttribute(way, 4)); shoal.setAttribute("aCol", new InstancedBufferAttribute(tint, 3)); shoal.instanceCount = many;
-    const fish = new Mesh(shoal, this.material(glsl.FISH_VS, glsl.SOLID_FS, { side: DoubleSide })); fish.position.copy(REEF).add(new Vector3(9, 0, 0)); fish.frustumCulled = false; this.under.add(fish);
-    const swim = (g: BufferGeometry, size: number, way: [number, number, number, number, number], u: object) => { const mesh = new Mesh(g, this.solid(u)); mesh.scale.setScalar(size); mesh.frustumCulled = false; this.under.add(mesh); this.swimmers.push({ mesh, r: way[0], y: way[1], speed: way[2], phase: way[3], squash: way[4] }); };
-    const wag = { uWag: { value: 0.16 } }, shark = make.shark();
-    swim(shark, 0.95, [15, 3.4, 0.12, 0.4, 0.55], wag); swim(shark, 0.8, [17.5, 5, 0.11, 2.3, 0.6], wag); swim(shark, 0.85, [13, 1.9, -0.1, 4.1, 0.7], wag);
-    swim(make.manta(), 1.15, [11.5, 5.6, 0.085, 1.5, 0.8], { uFlap: { value: 0.085 } }); swim(make.turtle(), 1.15, [7, 1.7, -0.07, 3.2, 1], { uFlap: { value: 0.16 } });
+    const bottom = new Mesh(sea.seaFloor(this.phone), this.material(glsl.SEA_VS, glsl.SEA_FS, { uniforms: { uMotion: { value: 4 }, uSea: this.seaPicture } })); bottom.position.copy(REEF); bottom.frustumCulled = false; this.under.add(bottom);
     const top = new Mesh(new PlaneGeometry(400, 400).rotateX(Math.PI / 2), this.material(glsl.GROUND_VS, glsl.SURFACE_FS, { side: DoubleSide })); top.position.set(REEF.x, 0, REEF.z); this.under.add(top);
+    const r = random(5), m = new Matrix4(), q = new Quaternion(), shafts = new InstancedMesh(new PlaneGeometry(1, 1), this.material(glsl.SHAFT_VS, glsl.SHAFT_FS, { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }), 9);
+    for (let i = 0; i < 9; i++) shafts.setMatrixAt(i, m.compose(new Vector3(REEF.x - 12 + r() * 30, -5.6, REEF.z - 24 + i * 6 + r() * 3), q.setFromAxisAngle(new Vector3(1, 0, 0), 0.22 + r() * 0.12).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 1.45)), new Vector3(1.6 + r() * 3.4, 15, 1)));
+    shafts.frustumCulled = false; shafts.renderOrder = 6; this.under.add(shafts);
+    const n = this.phone ? 160 : 360, p = new Float32Array(n * 3), s = new Float32Array(n), g = new BufferGeometry(); for (let i = 0; i < n; i++) { p.set([REEF.x - 31 + r() * 30, REEF.y - 5 + r() * 13, REEF.z - 17 + r() * 34], i * 3); s[i] = 0.02 + r() * 0.035; }
+    g.setAttribute("position", new BufferAttribute(p, 3)); g.setAttribute("aSize", new BufferAttribute(s, 1)); const specks = new Points(g, this.material(glsl.SPECK_VS, glsl.SPECK_FS, { transparent: true, depthWrite: false, blending: AdditiveBlending })); specks.frustumCulled = false; specks.renderOrder = 7; this.under.add(specks);
+  }
+
+  /** Loads the reef's life. Call when the first picture is up; without it the dive still shows sea floor and light. */
+  async loadReef(base = "/island") {
+    const { models, picture } = await sea.loadModels(base, new TextureLoader()); if (this.gone) return;
+    this.seaPicture.value = picture;
+    const r = random(21), life = new Group(), paint = (motion: number, defines = {}) => this.material(glsl.SEA_VS, glsl.SEA_FS, { side: DoubleSide, defines, uniforms: { uMotion: { value: motion }, uSea: this.seaPicture } });
+    const coral = paint(0);
+    for (const [key, list] of sea.plantCorals(this.phone ? 0.42 : this.level > 0 ? 0.72 : 1, r, REEF, new Vector3(-28, 0, 3))) { const mesh = new InstancedMesh(models.get(key)!, coral, list.length); list.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); }); mesh.computeBoundingSphere(); life.add(mesh); }
+    const animal = (name: string, motion: number, size: number, centre: [number, number], loop: [number, number], high: number, speed: number, phase: number) => { const mesh = new InstancedMesh(models.get(name)!, paint(motion), 1); mesh.setColorAt(0, new Color(1, 1, 1)); mesh.frustumCulled = false; life.add(mesh); this.swimmers.push({ mesh, size, centre, r: loop, high, speed, phase }); };
+    animal("shark0", 1, 2, [-13, 0], [5.5, 13], 2.2, 0.13, 2.2); animal("shark0", 1, 1.7, [-3, 4], [10, 17], 4.4, 0.115, 2.5); animal("shark0", 1, 1.85, [-6, -4], [11, 14], 1.2, -0.12, 4.3);
+    animal("manta0", 2, 4.4, [-4, 2], [10, 13], 5, 0.085, 1.4); animal("turtle0", 3, 1.15, [-15, 1], [4.5, 6.5], 0.6, -0.08, 3.1);
+    const shoal = (name: string, many: number, size: number, centre: [number, number], squash: number, spread: [number, number], high: [number, number], speed: number, bunch: number, tint: string) => {
+      const count = Math.round(many * (this.phone ? 0.55 : 1)), from = models.get(name)!, g = new InstancedBufferGeometry(), way = new Float32Array(count * 4), loop = new Float32Array(count * 4), colour = new Float32Array(count * 3), c = new Color(tint).convertLinearToSRGB();
+      for (const key of ["position", "normal", "aCol", "uv"]) g.setAttribute(key, from.getAttribute(key)); g.setIndex(from.getIndex());
+      for (let i = 0; i < count; i++) { const k = 0.85 + r() * 0.3; way.set([bunch ? (Math.floor(r() * 2) * 3.1) + (r() + r() - 1) * bunch : r() * 6.28, spread[0] + r() * spread[1], high[0] + r() * high[1], speed * (0.94 + r() * 0.12)], i * 4); loop.set([centre[0] + (r() - 0.5) * 1.5, centre[1] + (r() - 0.5) * 1.5, squash, size * (0.8 + r() * 0.4)], i * 4); colour.set([c.r * k, c.g * k, c.b * k], i * 3); }
+      g.setAttribute("aWay", new InstancedBufferAttribute(way, 4)); g.setAttribute("aLoop", new InstancedBufferAttribute(loop, 4)); g.setAttribute("instanceTint", new InstancedBufferAttribute(colour, 3)); g.instanceCount = count;
+      const mesh = new Mesh(g, paint(1, { SHOAL: 1 })); mesh.position.copy(REEF); mesh.frustumCulled = false; life.add(mesh);
+    };
+    shoal("snapper0", 62, 0.42, [-9, -3], 1.3, [4.5, 2.6], [0.2, 2], 0.10, 0.75, "#ffffff"); shoal("snapper1", 190, 0.3, [2, 3], 1.5, [8, 4], [3.2, 2.8], -0.13, 0.7, "#a9d4f2");
+    shoal("surgeon0", 34, 0.36, [-10, 5], 1.2, [3, 4], [-0.6, 2.4], -0.085, 1.1, "#d8dcf0"); shoal("butterfly0", 14, 0.24, [-14, 1], 1.4, [3, 4], [-0.8, 1.8], 0.06, 0, "#ffffff");
+    for (const s of this.swimmers) sea.swim(s, 0, REEF);
+    // Get it onto the graphics chip now, out of sight, so arriving at the reef causes no hitch
+    const seen = this.under.visible; this.under.visible = true; this.under.add(life); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.under.visible = seen;
   }
 
   resize(width: number, height: number, device: number) {
@@ -337,7 +354,7 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     const share = (1 - clamp((position.y - 900) / 1300) * 0.5) * (0.6 + 0.4 * this.trees); u.uShare.value = share; for (const { mesh, all } of this.stands) mesh.count = Math.min(all, Math.ceil(all * Math.min(1, share + 0.03)));
     for (const [stop, paint] of this.rings) { const on = this.trip ? (stop === this.trip.to ? done * 3 - 2 : 0) : stop === from ? 1 - t * 2.4 : stop === to ? t * 3 - 2 : 0; paint.uniforms.uOn.value = clamp(on); }
     this.moveBoats(from, t, stay, time);
-    for (const s of this.swimmers) { const p = s.phase + time * s.speed, d = Math.sign(s.speed); s.mesh.position.set(REEF.x + Math.cos(p) * s.r * s.squash, REEF.y + s.y + Math.sin(p * 2) * 0.5, REEF.z + Math.sin(p) * s.r); s.mesh.rotation.y = Math.atan2(-Math.sin(p) * s.squash * d, Math.cos(p) * d); }
+    if (under) for (const s of this.swimmers) sea.swim(s, time, REEF);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -368,6 +385,7 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
   get stats() { const { calls, triangles } = this.renderer.info.render; return { calls, triangles, ratio: this.ratio }; }
 
   dispose() {
+    this.gone = true; this.seaPicture.value?.dispose();
     this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); (m.material as ShaderMaterial | undefined)?.dispose?.(); });
     this.shared.uRipple.value?.dispose(); this.shared.uLeaf.value?.dispose(); this.shared.uNoise.value?.dispose(); this.renderer.dispose();
   }

@@ -261,18 +261,72 @@ void main() {
   gl_FragColor = vec4(atmos(c, vP), 1.);
 }`;
 
-/* A shoal: every fish circles the reef on its own path. */
-export const FISH_VS = /* glsl */ `
-uniform float uTime; attribute vec4 aWay; attribute vec3 aCol;
-varying vec3 vP, vC;
+/* Underwater: sea floor, corals and animals. uMotion: 0 stands still, 1 swims like a fish, 2 flaps like a manta, 3 rows like a turtle, 4 is the sea floor. */
+export const SEA_VS = /* glsl */ `${COMMON}
+uniform float uMotion; attribute vec4 aCol;
+#ifdef SHOAL
+attribute vec4 aWay; attribute vec4 aLoop;
+#endif
+varying vec3 vP, vN, vL, vLn; varying vec4 vC; varying vec2 vU;
 void main() {
-  float a = aWay.x + uTime * aWay.w, r = aWay.y;
-  vec3 at = vec3(cos(a) * r, aWay.z + sin(a * 3. + aWay.x) * .5, sin(a) * r * .7), dir = normalize(vec3(-sin(a) * r, 0., cos(a) * r * .7)) * sign(aWay.w);
-  vec3 p = position; p.x += sin(uTime * 9. + aWay.x * 20. + p.z * 5.) * .06 * smoothstep(.1, -.5, p.z);
-  vec3 side = vec3(dir.z, 0., -dir.x);
-  vec4 w = modelMatrix * vec4(at + side * p.x + vec3(0., p.y, 0.) + dir * p.z, 1.);
-  vP = w.xyz; vC = aCol; gl_Position = projectionMatrix * viewMatrix * w;
+  vec3 p = position, n = normal.xyz; vL = p; vLn = n; vU = uv; vC = aCol;
+  if (uMotion == 1.) { float own = 0., pace = 5.;
+#ifdef SHOAL
+    own = aWay.x * 20.; pace = 11.;
+#endif
+    float bend = smoothstep(.22, -.5, p.z), a = uTime * pace + p.z * 6. + own; p.x += sin(a) * .085 * bend; n.z -= cos(a) * .45 * bend * n.x; }
+  else if (uMotion == 2.) { float w = abs(p.x), a = uTime * 1.15 - w * 2.6; p.y += sin(a) * w * w * 1.25; n.x -= sign(p.x) * sin(a) * 1.8 * w; }
+  else if (uMotion == 3.) { float w = smoothstep(.17, .5, abs(p.x)), a = uTime * 1.5; p.y += sin(a) * w * .20; p.z += cos(a) * w * .09; }
+#ifdef SHOAL
+  float a = aWay.x + uTime * aWay.w, r = aWay.y; vec2 q = vec2(cos(a), sin(a)); float wob = sin(a * 3. + aWay.x * 9.);
+  vec3 at = vec3(aLoop.x + q.x * r, aWay.z + wob * .35, aLoop.y + q.y * r * aLoop.z), dir = normalize(vec3(-q.y * r, wob * .4, q.x * r * aLoop.z) * sign(aWay.w)), side = normalize(cross(vec3(0., 1., 0.), dir)), up = cross(dir, side);
+  mat3 turn = mat3(side, up, dir); vec4 w = modelMatrix * vec4(at + turn * p * aLoop.w, 1.); vN = turn * n; vC *= vec4(instanceTint, 1.);
+#else
+  #ifdef USE_INSTANCING
+  vec4 w = instanceMatrix * vec4(p, 1.); vN = mat3(instanceMatrix) * n;
+    #ifdef USE_INSTANCING_COLOR
+  vC.rgb *= instanceColor;
+    #endif
+  #else
+  vec4 w = modelMatrix * vec4(p, 1.); vN = n;
+  #endif
+#endif
+  vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`.replace("attribute vec4 aLoop;", "attribute vec4 aLoop; attribute vec3 instanceTint;");
+export const SEA_FS = /* glsl */ `${COMMON}
+uniform float uMotion; uniform sampler2D uSea; varying vec3 vP, vN, vL, vLn; varying vec4 vC; varying vec2 vU;
+float grain3(vec3 p, vec3 n) { vec3 w = abs(n) + .001; w /= w.x + w.y + w.z; return cloud(p.yz) * w.x + cloud(p.xz) * w.y + cloud(p.xy) * w.z; }
+void main() {
+  vec3 n = normalize(vN), v = normalize(vP - cameraPosition), c = vC.rgb; if (uMotion != 4. && dot(n, v) > 0.) n = -n;
+  float d = length(vP - cameraPosition), near = exp(-d / 22.), shade = 1.;
+  if (uMotion == 4.) {
+    float a = grain3(vP * 1.3, n), b = grain3(vP * 4.1 + 7., n), e = grain3(vP * 13., n);
+    float f = grain3(vP * 34., n); vec3 stone = mix(vec3(.30,.25,.20), vec3(.66,.55,.40), a * .6 + e * .5); stone = mix(stone, vec3(.66,.36,.42), smoothstep(.5, .72, b) * .6); stone = mix(stone, vec3(.45,.50,.24), smoothstep(.5, .74, grain3(vP * 2.3 + 31., n)) * .6); stone = mix(stone, vec3(.80,.62,.36), smoothstep(.66, .8, e) * .5); stone *= .62 + .7 * mix(.5, f * .55 + e * .55, .3 + .7 * near);
+    vec3 sand = vec3(.80,.74,.61) * (.88 + .2 * b);
+    float r = smoothstep(.30, .62, vC.r + (b - .5) * .35); c = mix(sand, stone, r) * (.82 + .36 * mix(b, e, .5 * near)); shade = mix(1., smoothstep(-.05, .75, vC.g) * .75 + .35, r);
+  } else if (uMotion == 0.) { // corals: polyps, darker toward the foot and between the branches
+    float a = grain3(vL * 13., vLn), e = grain3(vL * 42., vLn); c *= 1.16 * (.66 + .34 * a + .42 * (e - .35) * near); shade = mix(.55, 1.2, smoothstep(-.42, .2, vL.y));
+    c = mix(c, c * vec3(1.22,1.16,1.10), smoothstep(.12, .45, vL.y) * .6);
+  } else {
+    c *= texture2D(uSea, vU).rgb;
+    if (uMotion == 2.) { // manta: black back with pale shoulders, white belly with dark edges
+      float w = abs(vL.x), back = smoothstep(-.15, .25, vLn.y), pale = smoothstep(.055, .0, abs(vL.z - .24 + w * .75)) * smoothstep(.05, .1, w) * smoothstep(.3, .2, w);
+      c = mix(mix(vec3(.86,.88,.88), vec3(.30,.33,.36), smoothstep(.24, .42, w)) * (1. - .75 * step(.74, cloud(vL.xz * 38.)) * smoothstep(.2, .05, w)), mix(vec3(.075,.085,.10), vec3(.62,.66,.68), pale * .85), back);
+    } else c = mix(c, c * mix(vec3(1.2), vec3(.82), smoothstep(-.3, .6, vLn.y)), .5); // paler below
+  }
+  float top = n.y * .5 + .5, sun = max(dot(n, normalize(vec3(-.35, .9, .2))), 0.);
+  vec3 lit = c * shade * (vec3(.42,.52,.54) * (.5 + .75 * top) + vec3(1.05,1.02,.90) * sun);
+  vec2 q = vP.xz * .42 + vP.y * .16; float net = 1. - abs(cloud(q + uTime * .32) + cloud(q * 1.37 - uTime * .27) - 1.); net = pow(net, 10.); // sunlight focused by the waves above
+  if (uMotion == 0.) lit += c * shade * vec3(.17,.17,.15);
+  lit += c * net * max(n.y, 0.) * shade * vec3(.95,1.1,1.) * .75 * smoothstep(-17., -5., vP.y);
+  if (uMotion > 0. && uMotion < 4.) lit += pow(1. - max(dot(n, -v), 0.), 3.) * vec3(.05,.16,.20);
+  gl_FragColor = vec4(atmos(lit, vP), 1.);
 }`;
+/* Shafts of light, and the specks that drift in every sea. */
+export const SHAFT_VS = /* glsl */ `varying vec2 vU; varying float vS; void main() { vU = uv; vS = instanceMatrix[3].x + instanceMatrix[3].z; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }`;
+export const SHAFT_FS = /* glsl */ `uniform float uTime; varying vec2 vU; varying float vS; void main() { float e = sin(vU.x * 3.1416); float a = e * e * pow(vU.y, 1.5) * (.45 + .55 * sin(uTime * .35 + vS * 3.)) * smoothstep(1., .72, vU.y); gl_FragColor = vec4(vec3(.42,.80,.86) * a * .15, 1.); }`;
+export const SPECK_VS = /* glsl */ `uniform float uTime, uScale; attribute float aSize; varying float vA; void main() { vec3 p = position; p += vec3(sin(uTime * .16 + p.z), sin(uTime * .11 + p.x) * .6 - 0., cos(uTime * .13 + p.y)) * .8; vec4 v = viewMatrix * vec4(p, 1.); vA = smoothstep(1.2, 4., -v.z) * smoothstep(24., 10., -v.z); gl_PointSize = clamp(aSize * uScale / -v.z, 1., 7.); gl_Position = projectionMatrix * v; }`;
+export const SPECK_FS = /* glsl */ `varying float vA; void main() { float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(.75, .92, .92) * max(1. - r, 0.) * vA * .5, 1.); }`;
 
 export const SKY_VS = /* glsl */ `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`;
 export const SKY_FS = /* glsl */ `${COMMON}

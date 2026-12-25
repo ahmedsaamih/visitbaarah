@@ -155,6 +155,7 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .menu-group + .menu-group, .stop-card .card + .menu-group { margin-top: 28px; }
   .menu-group h3 { margin-bottom: 10px; }
   .credit { color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+  .credit summary { display: list-item; padding: 10px 0; cursor: pointer; font-weight: 600; }
   .stop.first { display: flex; align-items: flex-end; min-height: calc(100svh - 73px); margin-bottom: 80svh; padding: 0; }
   .shade { position: absolute; inset: 0; background: linear-gradient(transparent 38%, rgb(8 36 66 / .8) 66%); pointer-events: none; }
   .stop.first .stop-card { padding: 0 var(--gap) 34px; background: none; box-shadow: none; color: #fff; }
