@@ -197,8 +197,8 @@ node -e "const b=require('bcryptjs'); b.hash('yourpassword',10).then(console.log
 ## Current state (25 Dec 2026)
 
 - **Live on `main`**: the admin redesign (commit 621b0f8).
-- **Not published**: the public site rebuild, uncommitted on branch `public-redesign`. The owner was asked and has not yet said "push".
-- **To publish**: commit, fast-forward `main`, push, wait for the Vercel deploy, then run the live check below. The build applies one schema change through `drizzle-kit push`: `business_inquiries.business_id` becomes nullable.
+- **Public site rebuild**: live since 25 Dec 2026 (commit `d2b049c`). Live check passed in WebKit and Chromium.
+- **To publish**: push to `main`; Vercel deploys it, and the build applies schema changes to the live database through `drizzle-kit push`.
 - **Tested** in WebKit and Chromium at 320, 390, 820 and 1440 px on a throwaway database. Not tested on a real iPhone.
 
 ## End-to-end test
@@ -211,6 +211,7 @@ Files in `scripts/e2e/`. Never point them at the live database: without `LIVE=1`
 4. `node public-site.mjs /w/ webkit` inside the `mcr.microsoft.com/playwright:v1.56.1-noble` container (`--network host`), and again with `chromium`.
 
 Known false alarm: "small target" on `/businesses` card names; the whole card is tappable.
+WebKit "access control checks" page errors are link preloads cut off when the test changes page; they do not occur when pages finish loading.
 
 Live check, read-only: `LIVE=1 BASE=https://www.visitbaarah.com PLACE=/businesses/kaaminee-stay`.
 
