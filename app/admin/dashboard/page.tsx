@@ -5,6 +5,7 @@ import { bookings } from "@/db/schema";
 import { getPendingCounts } from "@/lib/admin-summary";
 import { fmtStay, todayInMaldives } from "@/components/admin/client";
 import Icon, { type IconName } from "@/components/admin/icons";
+import { SectionTiles } from "@/components/admin/AdminShell";
 import { StatusTag } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
@@ -83,15 +84,7 @@ export default async function AdminDashboard() {
           ) : <div className="empty"><strong>No stays coming up</strong></div>}
         </section>
 
-        <section className="group full">
-          <div className="group-head"><h2>Shortcuts</h2></div>
-          <div className="shortcuts">
-            <Link className="btn" href="/admin/bookings?new=1"><Icon name="plus" size={20} />New booking</Link>
-            <Link className="btn" href="/admin/availability"><Icon name="calendar" size={20} />Block dates</Link>
-            <Link className="btn" href="/admin/gallery"><Icon name="photo" size={20} />Add photos</Link>
-            <Link className="btn" href="/admin/menu"><Icon name="food" size={20} />Food menu</Link>
-          </div>
-        </section>
+        <section className="group full phone-only" aria-label="All sections"><SectionTiles /></section>
       </div>
     </>
   );

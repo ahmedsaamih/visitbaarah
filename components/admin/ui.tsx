@@ -195,7 +195,11 @@ function useModal(onCancel: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // Browsers focus the first button (Close); start on the sheet itself unless a field asked for focus.
+      if (document.activeElement?.getAttribute("aria-label") === "Close") dialog.focus();
+    }
     document.documentElement.style.overflow = "hidden";
     return () => {
       dialog?.close();
@@ -281,9 +285,9 @@ export function Sheet({ title, onClose, onSubmit, footer, children }: {
     </>
   );
   return (
-    <dialog {...modal} className="sheet" aria-labelledby={titleId}>
+    <dialog {...modal} tabIndex={-1} className="sheet" aria-labelledby={titleId}>
       {onSubmit
-        ? <form onSubmit={submit} onChange={() => { dirty.current = true; }}><fieldset disabled={busy} style={{ display: "contents" }}>{inner}</fieldset></form>
+        ? <form onSubmit={submit} onChange={() => { dirty.current = true; }} inert={busy} aria-busy={busy}>{inner}</form>
         : <div className="sheet-wrap">{inner}</div>}
     </dialog>
   );

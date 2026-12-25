@@ -27,7 +27,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Nature & tours", href: "/admin/tours", icon: "compass" },
       { label: "Events", href: "/admin/activities", icon: "flag" },
-      { label: "Culture", href: "/admin/cultural-events", icon: "drum" },
+      { label: "Cultural events", href: "/admin/cultural-events", icon: "drum" },
       { label: "Transport", href: "/admin/services", icon: "boat" },
       { label: "Food menu", href: "/admin/menu", icon: "food" },
       { label: "Gallery", href: "/admin/gallery", icon: "photo" },

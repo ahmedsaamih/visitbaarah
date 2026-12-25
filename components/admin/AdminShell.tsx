@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon from "./icons";
 import { api } from "./client";
 import { NAV, TABS, type Counts, type NavItem } from "./nav";
-import { FeedbackProvider, Sheet } from "./ui";
+import { FeedbackProvider } from "./ui";
+
+const CountsContext = createContext<Counts | null>(null);
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -20,7 +22,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 }
 
 function Frame({ pathname, children }: { pathname: string; children: React.ReactNode }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [counts, setCounts] = useState<Counts | null>(null);
 
   useEffect(() => {
@@ -40,7 +41,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
         <div key={group.title} className="nav-group">
           <h3>{group.title}</h3>
           {group.items.map((item) => (
-            <Link key={item.href} href={item.href} className={`nav-item ${pathname === item.href ? "on" : ""}`} aria-current={pathname === item.href ? "page" : undefined} onClick={() => setMenuOpen(false)}>
+            <Link key={item.href} href={item.href} className={`nav-item ${pathname === item.href ? "on" : ""}`} aria-current={pathname === item.href ? "page" : undefined}>
               <Icon name={item.icon} size={21} />{item.label}<Count n={countFor(item)} />
             </Link>
           ))}
@@ -56,7 +57,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
   );
 
   return (
-    <>
+    <CountsContext.Provider value={counts}>
       <aside className="adm-side">{brand}{nav}<footer>{logout}</footer></aside>
       <div className="adm-content">
         <div className="adm-top">
@@ -71,13 +72,33 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
             <Icon name={item.icon} />{item.label}<Count n={countFor(item)} />
           </Link>
         ))}
-        <button className={inMenu ? "on" : ""} onClick={() => setMenuOpen(true)} aria-haspopup="dialog"><Icon name="menu" />Menu<Count n={menuCount} /></button>
+        <Link href="/admin/more" className={inMenu ? "on" : ""} aria-current={pathname === "/admin/more" ? "page" : undefined}><Icon name="menu" />Menu<Count n={menuCount} /></Link>
       </nav>
-      {menuOpen && <Sheet title="Menu" onClose={() => setMenuOpen(false)}>{nav}<div className="nav-group">{logout}</div></Sheet>}
-    </>
+    </CountsContext.Provider>
   );
 }
 
 function Count({ n }: { n: number }) {
   return n > 0 ? <span className="count" aria-label={`${n} waiting`}>{n > 99 ? "99+" : n}</span> : null;
+}
+
+/** Every admin section as plain links, grouped. Used on Home and on the Menu page. */
+export function SectionTiles() {
+  const counts = useContext(CountsContext);
+  return (
+    <>
+      {NAV.map((group) => (
+        <div key={group.title}>
+          <h3 className="tiles-title">{group.title}</h3>
+          <div className="tiles">
+            {group.items.filter((i) => i.href !== "/admin/dashboard").map((item) => (
+              <Link key={item.href} href={item.href} className="tile">
+                <Icon name={item.icon} size={25} />{item.label}<Count n={(item.count && counts?.[item.count]) || 0} />
+              </Link>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
 }

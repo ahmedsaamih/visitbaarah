@@ -192,6 +192,7 @@ node -e "const b=require('bcryptjs'); b.hash('yourpassword',10).then(console.log
 **Admin code layout:**
 - `app/admin/admin.css`: all styles, scoped under `.adm`. `globals.css` also loads here, so avoid its class names (`.section`, `.container`, `.primary`...).
 - `components/admin/ui.tsx`: shared parts (Sheet, Field, Chips, toasts, confirmations). `client.ts`: API calls, photo compression, dates and money.
+- Test changes in WebKit too, not just Chromium: sheets once collapsed to 0 height in Safari only.
 - `components/admin/CatalogPage.tsx`: list and edit form for tours, events, culture, transport and menu; each page is only a config.
 - `lib/admin-crud.ts` + `lib/admin-resources.ts`: the matching API handlers with whitelisted fields.
 

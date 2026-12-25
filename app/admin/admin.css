@@ -203,15 +203,17 @@
 
 /* ── Sheets: slide up on phones, side panel on desktop ─ */
 .sheet {
-  position: fixed; inset: auto 0 0; width: 100%; max-width: 100%; max-height: 92dvh; margin: 0; padding: 0;
+  /* Flex children here must use an "auto" basis: Safari collapses a zero basis in an auto-height sheet. */
+  position: fixed; inset: auto 0 0; width: 100%; max-width: 100%; max-height: 92vh; max-height: 92dvh; margin: 0; padding: 0;
   border: 0; border-radius: 20px 20px 0 0; background: var(--surface); color: inherit; overflow: hidden;
 }
 .sheet[open] { display: flex; flex-direction: column; animation: adm-up .26s cubic-bezier(.22, 1, .36, 1); }
+.sheet:focus-visible { outline: 0; }
 .sheet::backdrop { background: rgb(9 21 14 / .5); }
-.sheet > form, .sheet > .sheet-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.sheet > form, .sheet > .sheet-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 8px 10px 18px; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
-.sheet-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px; }
+.sheet-body { flex: 1 1 auto; min-height: 0; -webkit-overflow-scrolling: touch; overflow-y: auto; overscroll-behavior: contain; padding: 18px; }
 .sheet-foot { display: flex; gap: 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); }
 .sheet-foot .primary, .sheet-foot .danger-solid { flex: 1; }
 .sheet-foot:empty { display: none; }
@@ -255,8 +257,12 @@
 .guests > a + a { border-left: 1px solid rgb(255 255 255 / .16); }
 .guests strong { display: block; font-size: 30px; line-height: 1.1; font-weight: 700; }
 .guests span { font-size: 14px; color: #d3e5da; }
-.shortcuts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.shortcuts .btn { justify-content: flex-start; padding: 0 14px; min-height: 52px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 88px; padding: 10px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: center; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.tile svg { color: var(--brand); }
+.tile .count { position: absolute; top: 8px; right: 8px; }
+.tiles-title { margin: 20px 0 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+div:first-child > .tiles-title { margin-top: 0; }
 .dash { display: grid; gap: 26px; }
 .dash .group { margin: 0; }
 
@@ -308,7 +314,7 @@
   .chips { margin-inline: 0; padding-inline: 3px; }
   .fields.two { grid-template-columns: 1fr 1fr; }
   .fields .full { grid-column: 1 / -1; }
-  .shortcuts { grid-template-columns: repeat(4, 1fr); }
+  .tiles { grid-template-columns: repeat(4, 1fr); }
   .panel form > .btn { justify-self: start; }
   .panel form .contact { justify-content: flex-start; }
   .panel form .contact .btn { flex: 0 0 auto; }
@@ -329,7 +335,7 @@
 /* ── Desktop ───────────────────────────────────────── */
 @media (min-width: 1024px) {
   .adm { --tabbar: 0px; }
-  .adm-top, .adm-tabs { display: none; }
+  .adm-top, .adm-tabs, .phone-only { display: none; }
   .adm-side { position: fixed; inset: 0 auto 0 0; display: flex; flex-direction: column; width: 252px; background: var(--surface); border-right: 1px solid var(--line); }
   .adm-side .adm-brand { padding: 20px 20px 14px; }
   .adm-side .adm-brand img { width: 42px; height: 42px; }

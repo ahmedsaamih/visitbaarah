@@ -3,7 +3,7 @@
 import CatalogPage, { ORDER_FIELD, type CatalogConfig } from "@/components/admin/CatalogPage";
 
 const config: CatalogConfig = {
-  title: "Culture",
+  title: "Cultural events",
   noun: "cultural event",
   icon: "drum",
   endpoint: "/api/admin/cultural-events",
