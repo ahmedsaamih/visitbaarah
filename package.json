@@ -16,7 +16,6 @@
     "@vercel/blob": "^2.3.3",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.2",
-    "gsap": "^3.12.5",
     "next": "16.2.4",
     "pg": "^8.20.0",
     "react": "19.2.4",
@@ -25,7 +24,6 @@
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
-    "@types/jquery": "^4.0.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

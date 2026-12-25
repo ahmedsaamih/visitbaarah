@@ -100,8 +100,21 @@ export async function GET(request: Request) {
       where: eq(rooms.roomTypeId, parsedRoomTypeId),
     });
 
+    const rateMap = await getSeasonalRatesMap([parsedRoomTypeId]);
+    const discountMap = await getMaldivianDiscountMap([parsedRoomTypeId]);
+    const pricing = calculateRoomPricing(
+      roomType.basePrice,
+      checkIn,
+      checkOut,
+      rateMap.get(parsedRoomTypeId) || [],
+      {
+        applyMaldivianDiscount: isMaldivianNationality(nationality),
+        maldivianDiscountPercent: discountMap.get(parsedRoomTypeId) || "0.00",
+      }
+    );
+
     if (allRooms.length === 0) {
-      return NextResponse.json({ available: false, message: "No rooms of this type exist" });
+      return NextResponse.json({ available: true, unconfirmed: true, pricing });
     }
 
     const roomIds = allRooms.map((room) => room.id);
@@ -162,19 +175,6 @@ export async function GET(request: Request) {
       0,
       openRoomIds.length - occupiedAssignedRoomIds.size - unassignedBookings.length
     );
-    const rateMap = await getSeasonalRatesMap([parsedRoomTypeId]);
-    const discountMap = await getMaldivianDiscountMap([parsedRoomTypeId]);
-    const pricing = calculateRoomPricing(
-      roomType.basePrice,
-      checkIn,
-      checkOut,
-      rateMap.get(parsedRoomTypeId) || [],
-      {
-        applyMaldivianDiscount: isMaldivianNationality(nationality),
-        maldivianDiscountPercent: discountMap.get(parsedRoomTypeId) || "0.00",
-      }
-    );
-
     return NextResponse.json({
       available: availableCount > 0,
       availableCount,

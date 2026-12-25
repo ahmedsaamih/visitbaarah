@@ -49,7 +49,7 @@ export default function AdminInquiries() {
               <button className="row" onClick={() => setOpenId(i.id)}>
                 <span className="body">
                   <span className="title">{i.name}</span>
-                  <span className="meta">{i.business?.name}, {fmtWhen(i.createdAt)}</span>
+                  <span className="meta">{i.business?.name ?? "General question"}, {fmtWhen(i.createdAt)}</span>
                   <span className="meta clamp">{i.message}</span>
                 </span>
                 <span className="end"><StatusTag status={i.status} /></span>
@@ -72,7 +72,7 @@ export default function AdminInquiries() {
             <div className="quote">{open.message}</div>
             <ContactButtons phone={open.phone} email={open.email} whatsapp={open.phone ? whatsappLink(open.phone) : undefined} />
             <dl className="facts">
-              <div><dt>Business</dt><dd>{open.business?.name}</dd></div>
+              <div><dt>About</dt><dd>{open.business?.name ?? "General question"}</dd></div>
               {open.preferredDate && <div><dt>Preferred date</dt><dd>{fmtDay(open.preferredDate)}</dd></div>}
               {open.phone && <div><dt>Phone</dt><dd>{open.phone}</dd></div>}
               {open.email && <div><dt>Email</dt><dd>{open.email}</dd></div>}

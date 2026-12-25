@@ -10,7 +10,7 @@ type Values = Record<string, string>;
 
 const PHOTOS = [
   { key: "hero_image_url", label: "Top of the homepage" },
-  { key: "about_image_url", label: "Our story" },
+  { key: "about_image_url", label: "About the island" },
   { key: "dining_image_url", label: "Food section" },
 ];
 const SOCIAL = [
@@ -87,7 +87,7 @@ function Photos({ saved, reload }: Part) {
         {PHOTOS.map((p) => (
           <div key={p.key} className="field">
             <span className="label">{p.label}</span>
-            <WidePhoto label={p.label} url={saved[p.key] || "/images/hero.png"} entityType="settings" onChange={(url) => void change(p.key, url)} />
+            <WidePhoto label={p.label} url={saved[p.key] || ""} entityType="settings" onChange={(url) => void change(p.key, url)} />
           </div>
         ))}
       </div>

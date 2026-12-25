@@ -1,22 +1,22 @@
 # Visit Baarah — Project Handoff
 
-**Site:** visitbaarah.mv  
+**Site:** www.visitbaarah.com  
 **Purpose:** Island tourism & discovery platform for HA. Baarah, Haa Alif Atoll, Maldives.  
-**Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Drizzle ORM · Neon PostgreSQL · Vercel Blob · GSAP  
-**Last updated:** May 2026
+**Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Drizzle ORM · Neon PostgreSQL · Vercel Blob  
+**Last updated:** December 2026
 
 ---
 
 ## What this is
 
-A public-facing island guide for visitors and locals, driven by a private admin panel. The site promotes Baarah through island history, events/activities, nature attractions (tours), dining, transport, and a photo gallery. It includes a full booking subsystem inherited from the original "Serene Seaview" hotel codebase.
+A public-facing island guide for visitors and locals, driven by a private admin panel. The site promotes Baarah through island history, events/activities, nature attractions (tours), dining, transport, and a photo gallery. It includes a booking system for guesthouses.
 
 ---
 
 ## Running locally
 
 ```bash
-cd serene
+cd visitbaarah
 cp .env.example .env.local   # fill in values (see Environment Variables below)
 npm install
 npm run dev                  # starts on :3000 (or next available port)
@@ -49,22 +49,16 @@ All of these must be set in `.env.local` (local) or Vercel project settings (pro
 ## Directory structure
 
 ```
-serene/
+visitbaarah/
 ├── app/
 │   ├── page.tsx              ← Public homepage (the main editorial page)
-│   ├── layout.tsx            ← Root layout (Outfit font, meta tags)
-│   ├── globals.css           ← All design tokens, animations, component styles
+│   ├── layout.tsx            ← Root layout (fonts, meta tags)
+│   ├── globals.css           ← All public styles
 │   ├── admin/                ← Admin panel pages (protected by middleware)
 │   └── api/                  ← REST API routes (admin CRUD + public booking)
 ├── components/
-│   ├── public/               ← Public-facing components
-│   │   ├── GsapInit.tsx      ← Client component that registers all scroll animations
-│   │   ├── Hero.tsx          ← Full-viewport hero with GSAP parallax
-│   │   ├── Navbar.tsx        ← Fixed navbar (transparent → white on scroll)
-│   │   ├── TransportSection.tsx ← "Getting Around" section
-│   │   ├── ExperienceSection.tsx ← Dining + photo gallery
-│   │   └── GsapCarousel.tsx  ← Swipeable carousel (used for reviews)
-│   └── admin/                ← Admin shell, sidebar, media manager
+│   ├── site/                 ← Public site: layout, forms, cards, gallery
+│   └── admin/                ← Admin shell, shared UI, photo manager
 ├── db/
 │   ├── schema.ts             ← Complete Drizzle schema
 │   └── index.ts              ← Neon DB client
@@ -74,9 +68,7 @@ serene/
 │   ├── plunk.ts              ← Email sending
 │   └── telegram.ts           ← Telegram notification helpers
 ├── public/images/
-│   ├── logo-visitbaarah.png  ← Logo (RGB PNG, white background — see Logo note)
-│   ├── hero.png              ← Fallback hero image
-│   └── favicon.ico
+│   └── emblem.webp           ← Logo emblem, transparent (icons are in app/)
 └── drizzle/                  ← SQL migration files
 ```
 
@@ -84,39 +76,7 @@ serene/
 
 ## Design system
 
-All design tokens live in `app/globals.css` as CSS variables:
-
-| Token | Value | Use |
-|---|---|---|
-| `--deep` | `#090f0a` | Darkest background (footer, hero overlay) |
-| `--forest` | `#0b1f12` | Dark section backgrounds |
-| `--green` | `#1a5c38` | Primary brand green |
-| `--cream` | `#f5f4ef` | Light section backgrounds |
-| `--gold` | `#c87820` | Accent colour (overlines, buttons, dividers) |
-| `--gold-light` | `#e4a438` | Stats, prices on dark backgrounds |
-| `--text-light` | `#6b8070` | Secondary body text |
-| `--border` | `#cfddd5` | Dividers on light sections |
-
-Font: **Outfit** (Google Fonts, weights 300–900), loaded in `layout.tsx`.
-
----
-
-## GSAP animations
-
-Animations are split across two places:
-
-**`components/public/GsapInit.tsx`** — runs once at page load, sets up all ScrollTrigger-based animations:
-- `.s-up` — elements that slide up on scroll into view
-- `.reveal-img` — clip-path wipe (`inset(100%)` → `inset(0)`) for image panels
-- `.parallax-img` — vertical yPercent scrub on scroll (used inside `.parallax-wrap` containers)
-- `.line-expand` — scaleX expand on a gold horizontal rule
-- `[data-count]` — counter animation from 0 to the `data-count` attribute value
-- `.stagger-row > *` — staggered children reveal
-- `.slide-in-left` / `.slide-in-right` — horizontal entrance animations
-
-**`components/public/Hero.tsx`** — has its own GSAP instance for hero-specific animations (line-by-line text reveal on mount, hero parallax background, content fade on scroll).
-
-**Important:** GSAP is loaded via npm (`import gsap from "gsap"`). There are no CDN script tags. The package version is 3.12.5.
+Tokens are at the top of `.site` in `app/globals.css`: mangrove green (`--leaf`), pale water (`--mist`), sun orange (`--sun`), taken from the logo and the lagoon. There are no scroll animations: content is visible without JavaScript.
 
 ---
 
@@ -196,16 +156,20 @@ node -e "const b=require('bcryptjs'); b.hash('yourpassword',10).then(console.log
 - `components/admin/CatalogPage.tsx`: list and edit form for tours, events, culture, transport and menu; each page is only a config.
 - `lib/admin-crud.ts` + `lib/admin-resources.ts`: the matching API handlers with whitelisted fields.
 
+**Public site layout** (rebuilt December 2026):
+- `app/globals.css`: all public styles, scoped under `.site`. Heading font Sansita, body Outfit, both self-hosted by `next/font`.
+- `components/site/SiteShell.tsx`: header, footer and skip link around every page. Menu links are in `components/site/links.ts`.
+- `lib/site.ts`: cached homepage data, site settings and `SITE_URL` (a `*.vercel.app` base URL is ignored in favour of www.visitbaarah.com).
+- Pages: `/`, `/businesses`, `/businesses/[slug]`, `/contact`, `/booking`, `/booking/[ref]`, `/review/[token]`, 404 and error.
+- Sections with no content are hidden. Never fill gaps with a stock photo: places without a photo show an icon.
+- Messages from `/contact` are stored in `business_inquiries` with an empty `business_id` and show in the admin as "General question".
+- Island facts were checked in December 2026 (39 ha mangrove, protected 30 Dec 2018, 1,141 residents in the 2022 census). "Largest mangrove" could not be confirmed, so it is not claimed.
+
 ---
 
-## Logo note
+## Logo
 
-`public/images/logo-visitbaarah.png` is an **RGB PNG without alpha transparency** — it has a white/opaque background. Because of this:
-
-- The **hero** uses a CSS text wordmark ("Visit Baarah") instead of the image, which looks sharp on dark backgrounds.
-- The **navbar** shows the text wordmark when transparent (over the hero) and switches to the logo image once scrolled (white background context).
-
-To fix this properly, export the logo as a PNG with a transparent background (RGBA, alpha channel) from the original design file. Drop the new file at `public/images/logo-visitbaarah.png` and remove the conditional rendering in `Navbar.tsx` — the `brightness(0) invert(1)` filter approach will then work correctly.
+`public/images/emblem.webp` was cut from `archive/brand/logo-visitbaarah.png`. The name next to it is live text. A vector original from the designer would be sharper.
 
 ---
 
@@ -215,13 +179,13 @@ To fix this properly, export the logo as a PNG with a transparent background (RG
 2. Import the repo in Vercel — framework auto-detects as Next.js.
 3. Set all environment variables listed above in the Vercel project settings.
 4. The build command is `npx drizzle-kit push && next build` (already in `package.json`).
-5. Domain: point `visitbaarah.mv` DNS to Vercel.
+5. Domain: `visitbaarah.com` (DNS at Vercel). `visitbaarah.mv` did not resolve in December 2026, so no address on it is used.
 
 ---
 
 ## What's done
 
-- Full public homepage with GSAP scroll animations, parallax, editorial dark/light section alternation
+- Public site with homepage, directory, place pages, contact form and booking lookup
 - Admin panel with CRUD for all content types
 - Vercel Blob image upload in admin
 - Booking flow (room availability check, booking creation, email confirmation)
@@ -230,10 +194,27 @@ To fix this properly, export the logo as a PNG with a transparent background (RG
 - OTP-based admin password reset via email
 - SEO: sitemap, robots.txt, Open Graph meta, canonical URLs
 
+## Current state (25 Dec 2026)
+
+- **Live on `main`**: the admin redesign (commit 621b0f8).
+- **Not published**: the public site rebuild, uncommitted on branch `public-redesign`. The owner was asked and has not yet said "push".
+- **To publish**: commit, fast-forward `main`, push, wait for the Vercel deploy, then run the live check below. The build applies one schema change through `drizzle-kit push`: `business_inquiries.business_id` becomes nullable.
+- **Tested** in WebKit and Chromium at 320, 390, 820 and 1440 px on a throwaway database. Not tested on a real iPhone.
+
+## End-to-end test
+
+Files in `scripts/e2e/`. Never point them at the live database: without `LIVE=1` the test creates bookings, messages and reviews.
+
+1. In a temp folder, `npm i @electric-sql/pglite @electric-sql/pglite-socket playwright@1.56.1`, copy the files there and run `db.mjs` (port 55432, one connection at a time: stop `review-token.mjs` while building).
+2. Set `DATABASE_URL` to it, plus `ADMIN_SESSION_SECRET`, `ADMIN_PASSWORD_HASH` (password `local-test-pass`) and `NEXT_PUBLIC_BASE_URL=http://localhost:3111`. Run `drizzle-kit push --force`, `test-data.mjs live`, the seed, `test-data.mjs full`, `next build`, then `next start -p 3111`.
+3. Run `tls.mjs` (https on 3443, needs `k.pem` and `c.pem`; Secure cookies fail on http in WebKit) and `review-token.mjs` (3999).
+4. `node public-site.mjs /w/ webkit` inside the `mcr.microsoft.com/playwright:v1.56.1-noble` container (`--network host`), and again with `chromium`.
+
+Known false alarm: "small target" on `/businesses` card names; the whole card is tappable.
+
+Live check, read-only: `LIVE=1 BASE=https://www.visitbaarah.com PLACE=/businesses/kaaminee-stay`.
+
 ## What's next / known gaps
 
-- **Logo transparency** — replace logo PNG with a transparent-background version (see Logo note above)
-- **No DB content yet** — the Explore, Events, Stay, Dining, Gallery, Reviews sections are all hidden until data is added via the admin panel
-- **Booking system reuse** — the booking flow still reflects guesthouse stay logic inherited from the original codebase; review if it fits the Visit Baarah use case or should be repurposed/removed
-- **Favicon** — currently uses the original Serene favicon; replace `public/images/favicon.ico` with a Visit Baarah icon
-- **OG image** — no `opengraph-image` is set; add one for social sharing previews
+- **Content**: tours, events, transport, food menu, gallery and reviews stay hidden until added in the admin
+- **Email and Telegram**: need `PLUNK_API_KEY` and `TELEGRAM_BOT_TOKEN` in Vercel

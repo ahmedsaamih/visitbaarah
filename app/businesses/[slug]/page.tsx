@@ -1,292 +1,138 @@
-import { db } from "@/db";
-import { businesses, roomTypes } from "@/db/schema";
-import { and, asc, eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
-import Navbar from "@/components/public/Navbar";
-import ConnectViaButton from "@/components/public/ConnectViaButton";
-import InquiryForm from "@/components/public/InquiryForm";
-import GuestHouseBookingForm from "@/components/public/GuestHouseBookingForm";
+import { cache } from "react";
 import type { Metadata } from "next";
-
-const BOOKABLE_TYPES = ["guesthouse"];
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { db } from "@/db";
+import Icon from "@/components/admin/icons";
+import BookingForm from "@/components/site/BookingForm";
+import Gallery from "@/components/site/Gallery";
+import MessageForm from "@/components/site/MessageForm";
+import Photo from "@/components/site/Photo";
+import SiteShell from "@/components/site/SiteShell";
+import { fmtMoney, whatsappLink } from "@/lib/format";
+import { placeType } from "@/lib/places";
+import { SITE_URL } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
+type Props = { params: Promise<{ slug: string }> };
 
-interface Props { params: Promise<{ slug: string }>; }
-
-const TYPE_LABELS: Record<string, string> = {
-  guesthouse: "Guesthouse",
-  restaurant: "Restaurant",
-  cafe: "Café",
-  transport: "Transport",
-  tour_guide: "Tour Guide",
-  dive_shop: "Dive Shop",
-  grocery: "Grocery",
-  spa: "Spa",
-  other: "Local Business",
-};
+const getPlace = cache((slug: string) =>
+  db.query.businesses.findFirst({
+    where: (b, { and, eq }) => and(eq(b.slug, slug), eq(b.isActive, true)),
+    with: {
+      media: { orderBy: (m, { asc }) => [asc(m.sortOrder), asc(m.id)] },
+      roomTypes: {
+        where: (r, { eq }) => eq(r.isActive, true),
+        orderBy: (r, { asc }) => [asc(r.sortOrder), asc(r.basePrice)],
+        with: { media: { orderBy: (m, { asc }) => [asc(m.sortOrder), asc(m.id)], limit: 1 } },
+      },
+    },
+  })
+);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  const biz = await db.query.businesses.findFirst({ where: eq(businesses.slug, slug) });
-  if (!biz) return {};
+  const place = await getPlace((await params).slug);
+  if (!place) return { title: "Page not found | Visit Baarah" };
+  const photo = place.coverPhotoUrl || place.media[0]?.url;
   return {
-    title: `${biz.name} | Visit Baarah`,
-    description: biz.shortDescription || biz.description || `${biz.name} on HA. Baarah, Maldives.`,
-    alternates: { canonical: `/businesses/${slug}` },
+    title: `${place.name}, ${placeType(place.businessType).label.toLowerCase()} on Baarah | Visit Baarah`,
+    description: place.shortDescription || place.description?.slice(0, 160) || `${place.name} on HA. Baarah, Maldives.`,
+    alternates: { canonical: `/businesses/${place.slug}` },
+    openGraph: photo ? { images: [photo] } : undefined,
   };
 }
 
-export default async function BusinessDetailPage({ params }: Props) {
-  const { slug } = await params;
+const externalUrl = (value: string) => (/^https?:\/\//i.test(value) ? value : `https://${value}`);
+const CONTACT: Record<string, { label: string; href: (v: string) => string }> = {
+  whatsapp: { label: "WhatsApp", href: whatsappLink },
+  phone: { label: "Call", href: (v) => `tel:${v.replace(/[^\d+]/g, "")}` },
+  viber: { label: "Viber", href: (v) => `viber://chat?number=${encodeURIComponent(v.replace(/[^\d+]/g, ""))}` },
+  instagram: { label: "Instagram", href: (v) => (/^https?:\/\//i.test(v) ? v : `https://instagram.com/${v.replace(/^@/, "")}`) },
+  website: { label: "Website", href: externalUrl },
+};
 
-  const biz = await db.query.businesses.findFirst({
-    where: eq(businesses.slug, slug),
-    with: { media: true },
-  });
+export default async function PlacePage({ params }: Props) {
+  const place = await getPlace((await params).slug);
+  if (!place) notFound();
 
-  if (!biz || !biz.isActive) notFound();
-
-  const bizRoomTypes = biz.businessType === "guesthouse"
-    ? await db.query.roomTypes.findMany({
-        where: and(eq(roomTypes.businessId, biz.id), eq(roomTypes.isActive, true)),
-        orderBy: [asc(roomTypes.sortOrder)],
-      })
-    : [];
-
-  const connectLinks = (biz.connectLinks || []) as { type: string; value: string }[];
-  const heroImg = biz.coverPhotoUrl || biz.media?.[0]?.url || "/images/hero.png";
-  const galleryImages = biz.media?.filter((m) => m.url !== biz.coverPhotoUrl) || [];
-  const typeLabel = TYPE_LABELS[biz.businessType] || "Business";
+  const { label } = placeType(place.businessType);
+  const cover = place.coverPhotoUrl || place.media[0]?.url;
+  const more = place.media.filter((m) => m.url !== cover);
+  const links = (place.connectLinks ?? []).filter((l) => l.value.trim() && CONTACT[l.type]);
+  const bookable = place.businessType === "guesthouse";
+  const intro = place.shortDescription && place.shortDescription.toLowerCase() !== label.toLowerCase() ? place.shortDescription : "";
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": bookable ? "LodgingBusiness" : place.businessType === "restaurant" ? "Restaurant" : place.businessType === "cafe" ? "CafeOrCoffeeShop" : "LocalBusiness",
+    name: place.name,
+    url: `${SITE_URL}/businesses/${place.slug}`,
+    description: place.shortDescription || place.description || undefined,
+    image: cover || undefined,
+    telephone: place.contactPhone || undefined,
+    address: { "@type": "PostalAddress", streetAddress: place.address || undefined, addressLocality: "HA. Baarah", addressCountry: "MV" },
+  };
 
   return (
-    <main style={{ overflowX: "hidden" }}>
-      <Navbar />
+    <SiteShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, "\\u003c") }} />
+      <div className="wrap page-body">
+        <header className="page-top" style={{ paddingTop: 24 }}>
+          <Link href="/businesses" className="back"><Icon name="left" size={20} />All places</Link>
+          <h1 style={{ marginTop: 14 }}>{place.name}</h1>
+          <p className="lead muted">{label}{place.address && `, ${place.address}`}</p>
+          <p style={{ marginTop: 22 }}><a href="#ask" className="btn">{bookable ? "Request a booking" : "Send a message"}</a></p>
+        </header>
+        {cover && <div className="place-photo"><Photo src={cover} alt={place.name} sizes="(min-width: 1200px) 1090px, 100vw" priority /></div>}
 
-      {/* Hero image */}
-      <section style={{
-        height: "clamp(260px, 45vw, 480px)",
-        minHeight: "260px",
-        position: "relative",
-        overflow: "hidden",
-        color: "#fff",
-      }}>
-        <div style={{
-          position: "absolute", inset: 0,
-          backgroundImage: `url(${heroImg})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-        }} />
-        <div style={{
-          position: "absolute", inset: 0,
-          background: "linear-gradient(to bottom, rgba(9,15,10,0.25) 0%, rgba(9,15,10,0.72) 100%)",
-        }} />
-        <div className="container" style={{
-          position: "relative", zIndex: 1,
-          height: "100%", display: "flex", flexDirection: "column",
-          justifyContent: "flex-end",
-          paddingBottom: "clamp(28px, 5vw, 52px)",
-          paddingTop: "100px",
-        }}>
-          {/* Back link */}
-          <a href="/businesses" className="biz-detail-back">
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-              <path d="M11.5 7H2.5M6 3.5L2.5 7 6 10.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-            Island Directory
-          </a>
-          <div style={{
-            display: "inline-block",
-            background: "var(--gold)",
-            color: "#fff",
-            fontSize: "10px",
-            fontWeight: 700,
-            letterSpacing: "2px",
-            textTransform: "uppercase",
-            padding: "4px 12px",
-            borderRadius: "100px",
-            marginBottom: "14px",
-            alignSelf: "flex-start",
-          }}>
-            {typeLabel}
-          </div>
-          <h1 style={{
-            fontSize: "clamp(26px, 5vw, 52px)",
-            fontWeight: 900,
-            lineHeight: 1.05,
-            letterSpacing: "-0.5px",
-            color: "#fff",
-            marginBottom: connectLinks.length > 0 ? "16px" : "0",
-          }}>
-            {biz.name}
-          </h1>
-          {connectLinks.length > 0 && <ConnectViaButton links={connectLinks} />}
-        </div>
-      </section>
-
-      {/* Main content */}
-      <section style={{ background: "var(--cream)", padding: "clamp(40px, 7vw, 80px) 0" }}>
-        <div className="container">
-          <div className="biz-detail-grid">
-
-            {/* Left: about + gallery */}
-            <div>
-              {biz.shortDescription && (
-                <p style={{
-                  fontSize: "clamp(16px, 2vw, 18px)",
-                  color: "var(--text-mid)",
-                  lineHeight: 1.8,
-                  marginBottom: "32px",
-                  fontWeight: 400,
-                }}>
-                  {biz.shortDescription}
-                </p>
-              )}
-              {biz.description && (
-                <div style={{ marginBottom: "clamp(36px, 6vw, 56px)" }}>
-                  <p className="overline" style={{ marginBottom: "14px" }}>About</p>
-                  <p style={{ fontSize: "15px", color: "var(--text-mid)", lineHeight: 1.85 }}>
-                    {biz.description}
-                  </p>
-                </div>
-              )}
-
-              {galleryImages.length > 0 && (
-                <div>
-                  <p className="overline" style={{ marginBottom: "16px" }}>Gallery</p>
-                  <div style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))",
-                    gap: "10px",
-                  }}>
-                    {galleryImages.map((m) => (
-                      <div key={m.url} style={{ aspectRatio: "4/3", borderRadius: "8px", overflow: "hidden" }}>
-                        <img
-                          src={m.url}
-                          alt={biz.name}
-                          loading="lazy"
-                          style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Right: contact card + inquiry form */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
-              {/* Contact info */}
-              {(biz.contactPhone || biz.contactEmail || biz.address) && (
-                <div className="biz-detail-card">
-                  <p className="overline" style={{ marginBottom: "16px" }}>Contact</p>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-                    {biz.address && (
-                      <div className="biz-contact-row">
-                        <span className="biz-contact-label">Location</span>
-                        <span className="biz-contact-value">{biz.address}</span>
-                      </div>
-                    )}
-                    {biz.contactPhone && (
-                      <div className="biz-contact-row">
-                        <span className="biz-contact-label">Phone</span>
-                        <a href={`tel:${biz.contactPhone}`} className="biz-contact-link">
-                          {biz.contactPhone}
-                        </a>
-                      </div>
-                    )}
-                    {biz.contactEmail && (
-                      <div className="biz-contact-row">
-                        <span className="biz-contact-label">Email</span>
-                        <a href={`mailto:${biz.contactEmail}`} className="biz-contact-link">
-                          {biz.contactEmail}
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                  {connectLinks.length > 0 && (
-                    <div style={{ marginTop: "20px", paddingTop: "20px", borderTop: "1px solid var(--border)" }}>
-                      <ConnectViaButton links={connectLinks} />
+        <div className="place">
+          <div>
+            {(intro || place.description) && (
+              <section>
+                <h2>About</h2>
+                {intro && <p className="lead">{intro}</p>}
+                {place.description && <p className="prose" style={{ marginTop: intro ? 14 : 0 }}>{place.description}</p>}
+              </section>
+            )}
+            {place.roomTypes.length > 0 && (
+              <section>
+                <h2>Rooms</h2>
+                {place.roomTypes.map((r) => (
+                  <div key={r.id} className="room">
+                    {r.media[0] && <div className="pic"><Photo src={r.media[0].url} alt={r.name} sizes="(min-width: 600px) 200px, 100vw" /></div>}
+                    <div>
+                      <h3>{r.name}</h3>
+                      <p><strong>From {fmtMoney(r.basePrice)}</strong> a night</p>
+                      <p className="muted">{[`Sleeps ${r.maxGuests}`, r.bedType && `${r.bedType} bed`.replace(/bed bed$/i, "bed"), r.size].filter(Boolean).join(", ")}</p>
+                      {(r.shortDescription || r.description) && <p className="muted">{r.shortDescription || r.description}</p>}
+                      {!!r.amenities?.length && <p className="muted">{r.amenities.join(", ")}</p>}
                     </div>
-                  )}
-                </div>
-              )}
-
-              {/* Booking or inquiry form */}
-              <div className="biz-detail-card">
-                {BOOKABLE_TYPES.includes(biz.businessType) ? (
-                  <>
-                    <p className="overline" style={{ marginBottom: "8px" }}>Book Your Stay</p>
-                    <h2 style={{ fontSize: "20px", marginBottom: "24px", letterSpacing: "-0.3px", fontWeight: 700 }}>
-                      Request a Booking
-                    </h2>
-                    <GuestHouseBookingForm
-                    businessId={biz.id}
-                    businessName={biz.name}
-                    slug={slug}
-                    initialRoomTypes={bizRoomTypes.map((rt) => ({
-                      id: rt.id,
-                      name: rt.name,
-                      description: rt.description,
-                      basePrice: rt.basePrice,
-                      maxGuests: rt.maxGuests,
-                      bedType: rt.bedType,
-                      size: rt.size,
-                    }))}
-                  />
-                  </>
-                ) : (
-                  <>
-                    <p className="overline" style={{ marginBottom: "8px" }}>Get in Touch</p>
-                    <h2 style={{ fontSize: "20px", marginBottom: "24px", letterSpacing: "-0.3px", fontWeight: 700 }}>
-                      Send a message
-                    </h2>
-                    <InquiryForm businessId={biz.id} businessName={biz.name} />
-                  </>
-                )}
-              </div>
-            </div>
-
+                  </div>
+                ))}
+              </section>
+            )}
+            {more.length > 0 && <section><h2>Photos</h2><Gallery photos={more.map(({ id, url }) => ({ id, url }))} label={place.name} /></section>}
           </div>
-        </div>
-      </section>
 
-      {/* Footer strip */}
-      <div style={{ background: "var(--deep)", padding: "clamp(40px, 6vw, 64px) 0 28px" }}>
-        <div className="container">
-          <div style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "16px",
-            paddingBottom: "24px",
-            borderBottom: "1px solid rgba(255,255,255,0.07)",
-            marginBottom: "24px",
-          }}>
-            <div>
-              <div style={{ fontWeight: 900, fontSize: "15px", color: "#fff", letterSpacing: "-0.3px", marginBottom: "4px" }}>
-                VISIT BAARAH
+          <div className="aside">
+            {(place.contactPhone || place.contactEmail || links.length > 0) && (
+              <div className="box">
+                <h2>Contact</h2>
+                <dl className="contact-list">
+                  {place.contactPhone && <div><dt>Phone</dt><dd><a href={CONTACT.phone.href(place.contactPhone)}>{place.contactPhone}</a></dd></div>}
+                  {place.contactEmail && <div><dt>Email</dt><dd><a href={`mailto:${place.contactEmail}`}>{place.contactEmail}</a></dd></div>}
+                </dl>
+                {links.length > 0 && <div className="btns">{links.map((l, i) => <a key={i} className="btn line" href={CONTACT[l.type].href(l.value.trim())} target="_blank" rel="noopener noreferrer">{CONTACT[l.type].label}</a>)}</div>}
               </div>
-              <p style={{ fontSize: "13px", color: "rgba(255,255,255,0.3)" }}>HA. Baarah · Haa Alif Atoll · Maldives</p>
+            )}
+            <div className="box" id="ask">
+              <h2>{bookable ? "Request a booking" : "Send a message"}</h2>
+              {bookable
+                ? <BookingForm businessId={place.id} placeName={place.name} rooms={place.roomTypes.map(({ id, name, basePrice, maxGuests }) => ({ id, name, basePrice, maxGuests }))} />
+                : <MessageForm place={{ id: place.id, name: place.name }} />}
             </div>
-            <div style={{ display: "flex", gap: "20px" }}>
-              <a href="/businesses" style={{ color: "rgba(255,255,255,0.4)", fontSize: "13px", textDecoration: "none" }}>
-                Directory
-              </a>
-              <a href="/" style={{ color: "rgba(255,255,255,0.4)", fontSize: "13px", textDecoration: "none" }}>
-                Home
-              </a>
-            </div>
-          </div>
-          <span style={{ fontSize: "12px", color: "rgba(255,255,255,0.2)" }}>
-            &copy; {new Date().getFullYear()} Visit Baarah
-          </span>
-          <div style={{ marginTop: "12px", fontSize: "10px", color: "rgba(255,255,255,0.15)", letterSpacing: "0.3px" }}>
-            Built & maintained by Ahmed Saamih &middot; <a href="mailto:ahmed.saamih@icloud.com" style={{ color: "inherit", textDecoration: "none" }}>ahmed.saamih@icloud.com</a> &middot; +960 912 4400
           </div>
         </div>
       </div>
-    </main>
+    </SiteShell>
   );
 }

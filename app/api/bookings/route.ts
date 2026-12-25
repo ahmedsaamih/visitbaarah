@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { bookings, roomTypes, bookingAddons, businesses } from "@/db/schema";
+import { bookings, roomTypes, rooms, businesses } from "@/db/schema";
 import { generateReferenceId } from "@/lib/reference";
 import { sendBookingReceivedEmail, sendAdminNewBookingEmail } from "@/lib/plunk";
-import { checkTransactionalRequestLimit, getTransactionalRetryMessage } from "@/lib/transactional-rate-limit";
+import { todayInMaldives } from "@/lib/format";
+import { checkTransactionalRequestLimit } from "@/lib/transactional-rate-limit";
 import { sendTelegramNotification } from "@/lib/telegram";
 import { and, asc, eq } from "drizzle-orm";
 import {
@@ -29,9 +30,7 @@ export async function POST(request: Request) {
       checkOut,
       numGuests,
       numRooms,
-      addonsTotal,
       specialRequests,
-      addons,
     } = data;
 
     if (!guestName || !checkIn || !checkOut) {
@@ -45,9 +44,12 @@ export async function POST(request: Request) {
     }
     const normalizedGuestEmail = guestEmail.trim().toLowerCase();
 
-    const limit = checkTransactionalRequestLimit("booking_request", normalizedGuestEmail);
-    if (!limit.allowed) {
-      return NextResponse.json({ error: getTransactionalRetryMessage() }, { status: 429 });
+    const isDay = (value: unknown) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+    if (!isDay(checkIn) || !isDay(checkOut) || checkIn >= checkOut) {
+      return NextResponse.json({ error: "Check-out must be after check-in." }, { status: 400 });
+    }
+    if (checkIn < todayInMaldives()) {
+      return NextResponse.json({ error: "Check-in can't be in the past." }, { status: 400 });
     }
 
     let roomTotal = "0.00";
@@ -80,7 +82,7 @@ export async function POST(request: Request) {
           }
         }
         if (!resolvedRoomTypeId && bizRoomTypes.length > 0) {
-          return NextResponse.json({ error: "No rooms available for selected dates" }, { status: 400 });
+          return NextResponse.json({ error: "Choose a room type." }, { status: 400 });
         }
       }
     }
@@ -112,8 +114,22 @@ export async function POST(request: Request) {
         }
       );
       roomTotal = pricing.roomTotal;
-      const addonsTotalValue = Number(addonsTotal || "0");
-      totalAmount = (Number(roomTotal) + (Number.isFinite(addonsTotalValue) ? addonsTotalValue : 0)).toFixed(2);
+      totalAmount = roomTotal;
+    }
+
+    // Rooms exist but none is free. A type without rooms yet can still be requested.
+    if (resolvedRoomTypeId && !assignedRoomId) {
+      const anyRoom = await db.query.rooms.findFirst({ where: eq(rooms.roomTypeId, resolvedRoomTypeId) });
+      if (anyRoom) return NextResponse.json({ error: "No rooms are free on those dates." }, { status: 400 });
+    }
+    if (roomType && (parseInt(numGuests) || 1) > roomType.maxGuests) {
+      return NextResponse.json({ error: `This room sleeps up to ${roomType.maxGuests}.` }, { status: 400 });
+    }
+
+    // Checked last, so a corrected mistake isn't locked out.
+    const limit = checkTransactionalRequestLimit("booking_request", `${normalizedGuestEmail}:${checkIn}`, 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json({ error: "You just sent this request. Please wait a minute before trying again." }, { status: 429 });
     }
 
     const referenceId = await generateReferenceId();
@@ -146,30 +162,6 @@ export async function POST(request: Request) {
           status: "pending",
         })
         .returning();
-
-      if (addons && Array.isArray(addons) && addons.length > 0) {
-        type BookingAddonInput = {
-          addonType: string;
-          addonId: number;
-          addonName: string;
-          quantity: number;
-          unitPrice: string;
-          totalPrice: string;
-          date?: string;
-        };
-        await tx.insert(bookingAddons).values(
-          (addons as BookingAddonInput[]).map((addon) => ({
-            bookingId: newBooking.id,
-            addonType: addon.addonType,
-            addonId: addon.addonId,
-            addonName: addon.addonName,
-            quantity: addon.quantity,
-            unitPrice: addon.unitPrice,
-            totalPrice: addon.totalPrice,
-            date: addon.date,
-          }))
-        );
-      }
 
       return newBooking;
     });
@@ -217,7 +209,7 @@ export async function POST(request: Request) {
       checkOut,
     });
 
-    return NextResponse.json({ success: true, referenceId, bookingId: booking.id });
+    return NextResponse.json({ success: true, referenceId, totalAmount: booking.totalAmount });
   } catch (error) {
     console.error("[Booking API] POST Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

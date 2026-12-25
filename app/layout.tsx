@@ -1,49 +1,26 @@
 import type { Metadata } from "next";
+import { Outfit, Sansita } from "next/font/google";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://visitbaarah.mv";
+const body = Outfit({ subsets: ["latin", "latin-ext"], variable: "--font-body", display: "swap" });
+const display = Sansita({ subsets: ["latin", "latin-ext"], weight: "700", variable: "--font-display", display: "swap" });
+
+const title = "Visit Baarah | An island in the far north of the Maldives";
+const description = "Mangrove lagoons, a reef with mantas and turtles, and an everyday Maldivian island. Find places to stay on HA. Baarah and how to get here.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: "Visit Baarah | Discover HA. Baarah, Maldives",
-  description: "Explore the authentic beauty of HA. Baarah — pristine beaches, lush agriculture, rich culture, and the true spirit of the northern Maldives.",
-  alternates: {
-    canonical: "/",
-  },
-  icons: {
-    icon: "/images/favicon.ico",
-    shortcut: "/images/favicon.ico",
-    apple: "/images/favicon.ico",
-  },
-  openGraph: {
-    title: "Visit Baarah | Discover HA. Baarah, Maldives",
-    description: "Explore the authentic beauty of HA. Baarah — pristine beaches, lush agriculture, rich culture, and the true spirit of the northern Maldives.",
-    url: "/",
-    siteName: "Visit Baarah",
-    type: "website",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Visit Baarah | Discover HA. Baarah, Maldives",
-    description: "Explore the authentic beauty of HA. Baarah — pristine beaches, lush agriculture, rich culture, and the true spirit of the northern Maldives.",
-  },
+  metadataBase: new URL(SITE_URL),
+  title,
+  description,
+  openGraph: { title, description, siteName: "Visit Baarah", type: "website", locale: "en_GB" },
+  twitter: { card: "summary_large_image" },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
-      </head>
-      <body>
-        {children}
-      </body>
+    <html lang="en" className={`${body.variable} ${display.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

@@ -12,7 +12,6 @@ import {
   services,
   menuItems,
   businesses,
-  media,
   testimonials,
 } from "../db/schema";
 
@@ -253,47 +252,6 @@ async function main() {
     ])
     .onConflictDoNothing();
   console.log("Businesses seeded.");
-
-  // ─── Gallery Media ─────────────────────────────────────────────────────────
-
-  await db
-    .insert(media)
-    .values([
-      {
-        entityType: "gallery",
-        entityId: 1,
-        type: "image",
-        url: "/images/hero.png",
-        alt: "Baarah lagoon at sunrise",
-        sortOrder: 1,
-      },
-      {
-        entityType: "gallery",
-        entityId: 1,
-        type: "image",
-        url: "/images/hero.png",
-        alt: "Island farmland",
-        sortOrder: 2,
-      },
-      {
-        entityType: "gallery",
-        entityId: 1,
-        type: "image",
-        url: "/images/hero.png",
-        alt: "Fishing boats at the harbour",
-        sortOrder: 3,
-      },
-      {
-        entityType: "gallery",
-        entityId: 1,
-        type: "image",
-        url: "/images/hero.png",
-        alt: "Traditional Maldivian meal",
-        sortOrder: 4,
-      },
-    ])
-    .onConflictDoNothing();
-  console.log("Gallery media seeded.");
 
   // ─── Testimonials ──────────────────────────────────────────────────────────
 

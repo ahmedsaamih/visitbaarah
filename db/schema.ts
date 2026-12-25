@@ -224,8 +224,7 @@ export const businesses = pgTable("businesses", {
 
 export const businessInquiries = pgTable("business_inquiries", {
   id: serial("id").primaryKey(),
-  businessId: integer("business_id")
-    .notNull()
+  businessId: integer("business_id") // empty = a general question from the contact page
     .references(() => businesses.id, { onDelete: "cascade" }),
   name: varchar("name", { length: 100 }).notNull(),
   email: varchar("email", { length: 255 }),

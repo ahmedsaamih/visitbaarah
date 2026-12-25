@@ -52,7 +52,7 @@ function Frame({ pathname, children }: { pathname: string; children: React.React
   const logout = <Link href="/admin/logout" prefetch={false} className="nav-item"><Icon name="logout" size={21} />Log out</Link>;
   const brand = (
     <Link href="/admin/dashboard" className="adm-brand">
-      <Image src="/images/admin-mark.png" alt="" width={42} height={42} priority /><span>Visit Baarah<small>Admin</small></span>
+      <Image src="/images/emblem.webp" alt="" width={42} height={42} priority /><span>Visit Baarah<small>Admin</small></span>
     </Link>
   );
 

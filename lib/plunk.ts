@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
+import { SITE_URL } from "@/lib/site";
 
 const PLUNK_SEND_URL = "https://next-api.useplunk.com/v1/send";
 
@@ -108,7 +109,7 @@ export async function sendBookingReceivedEmail(
       <tr><td style="padding:8px 0;color:#666;">Total</td><td style="padding:8px 0;color:#1a5c38;font-weight:600;font-size:18px;">${data.totalAmount}</td></tr>
     </table>
     <p style="color:#333;line-height:1.6;">You can check your booking status anytime using your reference ID.</p>
-    <a href="${process.env.NEXT_PUBLIC_BASE_URL}/booking/${data.referenceId}" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">View Booking</a>
+    <a href="${SITE_URL}/booking/${data.referenceId}" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">View Booking</a>
   `);
   return sendEmail({ to, subject: `Booking Received — ${data.referenceId}`, body });
 }
@@ -130,7 +131,7 @@ export async function sendBookingConfirmedEmail(
       <tr><td style="padding:8px 0;color:#666;border-bottom:1px solid #eee;">Check-in</td><td style="padding:8px 0;color:#333;border-bottom:1px solid #eee;">${data.checkIn}</td></tr>
       <tr><td style="padding:8px 0;color:#666;">Check-out</td><td style="padding:8px 0;color:#333;">${data.checkOut}</td></tr>
     </table>
-    <a href="${process.env.NEXT_PUBLIC_BASE_URL}/booking/${data.referenceId}" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">View Booking</a>
+    <a href="${SITE_URL}/booking/${data.referenceId}" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">View Booking</a>
   `);
   return sendEmail({ to, subject: `Booking Confirmed — ${data.referenceId}`, body });
 }
@@ -205,12 +206,8 @@ export async function sendCancellationRejectedEmail(
 export async function sendAdminNewBookingEmail(
   data: { guestName: string; guestEmail: string; referenceId: string; roomType: string; checkIn: string; checkOut: string; totalAmount: string }
 ) {
-  const recovery = await db.query.settings.findFirst({ where: eq(settings.key, "admin_recovery_email") });
-  const adminEmail = process.env.ADMIN_EMAIL || recovery?.value;
-  if (!adminEmail) {
-    console.warn("[Plunk] No admin email configured, skipping new-booking notification.");
-    return false;
-  }
+  const adminEmail = await getAdminEmail();
+  if (!adminEmail) return false;
   const body = emailLayout(`
     <h2 style="color:#1a5c38;margin:0 0 20px;font-size:20px;">New Booking Received</h2>
     <table style="width:100%;margin:16px 0;border-collapse:collapse;">
@@ -220,7 +217,7 @@ export async function sendAdminNewBookingEmail(
       <tr><td style="padding:8px 0;color:#666;border-bottom:1px solid #eee;">Dates</td><td style="padding:8px 0;color:#333;border-bottom:1px solid #eee;">${data.checkIn} → ${data.checkOut}</td></tr>
       <tr><td style="padding:8px 0;color:#666;">Total</td><td style="padding:8px 0;color:#1a5c38;font-weight:600;">${data.totalAmount}</td></tr>
     </table>
-    <a href="${process.env.NEXT_PUBLIC_BASE_URL}/admin/dashboard" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">Go to Admin Panel</a>
+    <a href="${SITE_URL}/admin/dashboard" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">Go to Admin Panel</a>
   `);
   return sendEmail({ to: adminEmail, subject: `New Booking — ${data.referenceId}`, body });
 }
@@ -258,7 +255,7 @@ export async function sendCheckoutReviewRequestEmail(
     checkOut: string;
   }
 ) {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "";
+  const baseUrl = SITE_URL;
   const reviewUrl = `${baseUrl}/review/${data.reviewToken}`;
   const body = emailLayout(`
     <h2 style="color:#1a5c38;margin:0 0 20px;font-size:20px;">How Was Your Stay?</h2>
@@ -274,4 +271,29 @@ export async function sendCheckoutReviewRequestEmail(
     <a href="${reviewUrl}" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">Leave a Review</a>
   `);
   return sendEmail({ to, subject: `Share Your Stay Review — ${data.referenceId}`, body });
+}
+
+async function getAdminEmail() {
+  if (process.env.ADMIN_EMAIL) return process.env.ADMIN_EMAIL;
+  const recovery = await db.query.settings.findFirst({ where: eq(settings.key, "admin_recovery_email") });
+  if (!recovery?.value) console.warn("[Plunk] No admin email configured, skipping notification.");
+  return recovery?.value ?? "";
+}
+
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * 10. New message: sent to admin when someone uses a contact form.
+ */
+export async function sendAdminInquiryEmail(data: { about: string; name: string; contact: string; message: string }) {
+  const adminEmail = await getAdminEmail();
+  if (!adminEmail) return false;
+  const body = emailLayout(`
+    <h2 style="color:#1a5c38;margin:0 0 20px;font-size:20px;">New message</h2>
+    <p style="color:#333;line-height:1.6;"><strong>${escapeHtml(data.name)}</strong> (${escapeHtml(data.contact)})<br>About: ${escapeHtml(data.about)}</p>
+    <p style="color:#333;line-height:1.6;white-space:pre-wrap;">${escapeHtml(data.message)}</p>
+    <a href="${SITE_URL}/admin/inquiries" style="display:inline-block;background:#1a5c38;color:#fff;text-decoration:none;padding:12px 28px;border-radius:4px;margin-top:16px;font-size:14px;">Open inquiries</a>
+  `);
+  return sendEmail({ to: adminEmail, subject: "New message on Visit Baarah", body });
 }

@@ -143,7 +143,7 @@ export function normalizeDiscountPercent(value: unknown) {
 }
 
 export function isMaldivianNationality(value: unknown) {
-  return typeof value === "string" && value.trim().toLowerCase() === "maldivian";
+  return typeof value === "string" && ["maldivian", "maldives"].includes(value.trim().toLowerCase());
 }
 
 export function getNightlyRateForDate(basePrice: string, dateStr: string, rates: SeasonalRate[]) {

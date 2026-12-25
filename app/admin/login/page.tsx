@@ -58,7 +58,7 @@ export default function LoginPage() {
     <main className="login">
       <div>
         <header>
-          <Image src="/images/admin-mark.png" alt="" width={92} height={92} priority />
+          <Image src="/images/emblem.webp" alt="" width={92} height={92} priority />
           <h1>{view === "login" ? "Visit Baarah admin" : "Reset password"}</h1>
         </header>
         <div className="panel pad">

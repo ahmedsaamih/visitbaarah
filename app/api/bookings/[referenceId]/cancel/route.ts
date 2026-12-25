@@ -3,7 +3,6 @@ import { db } from "@/db";
 import { bookings, cancellationRequests } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
 import { sendCancellationRequestEmail } from "@/lib/plunk";
-import { checkTransactionalRequestLimit, getTransactionalRetryMessage } from "@/lib/transactional-rate-limit";
 import { sendTelegramNotification } from "@/lib/telegram";
 
 export async function POST(
@@ -21,7 +20,7 @@ export async function POST(
 
     // 1. Verify booking exists
     const booking = await db.query.bookings.findFirst({
-      where: eq(bookings.referenceId, referenceId),
+      where: eq(bookings.referenceId, referenceId.trim().toUpperCase()),
     });
 
     if (!booking) {
@@ -31,14 +30,9 @@ export async function POST(
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    const limit = checkTransactionalRequestLimit("booking_cancel_request", normalizedEmail);
-    if (!limit.allowed) {
-      return NextResponse.json({ error: getTransactionalRetryMessage() }, { status: 429 });
-    }
-
     // 2. Check if already cancelled or has pending request
-    if (booking.status === "cancelled") {
-      return NextResponse.json({ error: "Booking is already cancelled" }, { status: 400 });
+    if (!["pending", "confirmed"].includes(booking.status)) {
+      return NextResponse.json({ error: "This booking can no longer be cancelled here." }, { status: 400 });
     }
 
     const existingRequest = await db.query.cancellationRequests.findFirst({
