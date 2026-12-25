@@ -193,9 +193,9 @@ export class World {
     const r = random(3), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), some = this.phone ? 0.6 : 1, feet: [number, number, number, Group][] = [];
     const dress = ["#c9412f", "#e8a838", "#2c7f8c", "#3f6f3d", "#7a3f78", "#e9e3d3", "#29507f", "#d97b6c", "#8fb7a6", "#f0ede4", "#b5552d", "#5b7fa3"], white = ["#efece2", "#e5dfd0", "#f4f1e8"];
     type Person = [x: number, z: number, turn: number];
-    const add = (group: Group, shape: BufferGeometry, move: number, list: Person[], clothes: string[], size = 1.12) => {
+    const add = (group: Group, shape: BufferGeometry, move: number, list: Person[], clothes: string[], size = 1.12, spread = 0.16) => {
       const crowd = new InstancedMesh(shape, this.material(glsl.PEOPLE_VS, glsl.PEOPLE_FS, { side: DoubleSide, uniforms: { uMove: { value: move }, uDay: { value: group === this.feast ? 1 : 0 } } }), list.length);
-      list.forEach(([x, z, turn], i) => { const s = size * (0.9 + r() * 0.16); crowd.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(up, turn), new Vector3(s, s, s))); crowd.setColorAt(i, c.set(clothes[Math.floor(r() * clothes.length)]).convertLinearToSRGB()); feet.push([x, z, move < 0.1 ? 0.75 : 0.5, group]); });
+      list.forEach(([x, z, turn], i) => { const s = size * (0.9 + r() * spread); crowd.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(up, turn), new Vector3(s, s, s))); crowd.setColorAt(i, c.set(clothes[Math.floor(r() * clothes.length)]).convertLinearToSRGB()); feet.push([x, z, move < 0.1 ? 0.75 : 0.5, group]); });
       crowd.computeBoundingSphere(); group.add(crowd);
     };
     // Dhigu Baiypen: one long meal, families along both sides, a few people serving
@@ -213,7 +213,19 @@ export class World {
     for (let i = 0; i < 16; i++) { const a = i * 0.393, x = cx + Math.cos(a) * 3.6, z = cz + Math.sin(a) * 3; if (spot(x, z, 0.9)) drums.push([x, z, Math.atan2(cx - x, cz - z)]); }
     for (let i = 0; i < 4200 && leaves.length < 250 * some; i++) { const a = r() * 6.283, d = 5.4 + Math.sqrt(r()) * 25, x = cx + Math.cos(a) * d * 0.62 - Math.sin(a) * d * 0.22, z = cz + Math.sin(a) * d * 1.25; if (x > 211 + (cz - z) * 0.2 && x < 256 && spot(x, z, 1.05)) leaves.push([x, z, Math.atan2(cx - x, cz - z) + (r() - 0.5) * 1.7]); }
     for (let i = 0; i < 3000 && watch.length < 130 * some; i++) { const z = cz - 46 + r() * 92, x = 246 + r() * 15 - Math.abs(z - cz) * 0.12; if (spot(x, z, 0.95)) watch.push([x, z, Math.atan2(cx - x, cz - z) + (r() - 0.5) * 0.8]); }
-    add(this.dance, folk.drummer(), 0.55, drums, white); add(this.dance, folk.leafDancer(), 1, leaves, dress); add(this.dance, folk.standing(), 0.24, watch, dress);
+add(this.dance, folk.drummer(), 0.55, drums, white);
+    // Four kinds of Maali, dealt out so that neighbours differ. The leaves run from fresh green to dry yellow
+    const fresh = ["#ffffff", "#e2f0c8", "#fff0b8", "#d8c896", "#c4dca4", "#f2dfae"], rags = ["#7d5a3c", "#8a7a5c", "#5c5040", "#94422f", "#6f6a5e"];
+    const kinds: { kind: folk.Maali; part: number; move: number; colours: string[]; list: Person[] }[] = [{ kind: "leaf", part: 0.38, move: 1, colours: fresh, list: [] }, { kind: "dheli", part: 0.26, move: 0.9, colours: fresh, list: [] }, { kind: "masked", part: 0.2, move: 0.75, colours: rags, list: [] }, { kind: "covered", part: 0.16, move: 0.6, colours: fresh, list: [] }];
+    for (const one of leaves) {
+      const near = kinds.map(({ list }) => list.reduce((s, q) => s + (Math.hypot(q[0] - one[0], q[1] - one[1]) < 2.6 ? 1 : 0), 0)), total = Math.max(1, kinds.reduce((s, k) => s + k.list.length, 0));
+      kinds.map((k, i) => ({ k, score: k.part - k.list.length / total - near[i] * 0.3 + r() * 0.25 })).sort((a, b) => b.score - a.score)[0].k.list.push(one);
+    }
+    for (const { kind, move, colours, list } of kinds) { const tall = list.splice(0, Math.max(1, Math.round(list.length * 0.07))); add(this.dance, folk.maali(kind), move, list, colours, 1.08, 0.26); add(this.dance, folk.maali(kind), move * 0.8, tall, colours, 1.5, 0.1); }
+    add(this.dance, folk.standing(), 0.24, watch, dress);
+    // Children, close to the grown-ups
+    const kids = (people: Person[], n: number) => people.filter((_, i) => i % n === 0).map(([x, z, a]): Person => [x + Math.cos(a) * 0.62, z - Math.sin(a) * 0.62, a + (r() - 0.5) * 0.9]);
+    add(this.dance, folk.standing(), 0.4, kids(watch, 4), dress, 0.7, 0.24); add(this.feast, folk.standing(), 0.35, kids(serve, 3), dress, 0.7, 0.24);
     for (const group of [this.feast, this.dance]) {
       const list = feet.filter((f) => f[3] === group), shadow = new InstancedMesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), this.material(glsl.FOOT_VS, glsl.FOOT_FS, { transparent: true, depthWrite: false }), list.length);
       list.forEach(([x, z, s], i) => shadow.setMatrixAt(i, m.makeScale(s, 1, s).setPosition(x - 0.12, 0.045, z + 0.1))); shadow.computeBoundingSphere(); shadow.renderOrder = 2; group.add(shadow); this.island.add(group);

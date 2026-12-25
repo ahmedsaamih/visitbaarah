@@ -330,9 +330,11 @@ void main() {
   vec3 root = instanceMatrix[3].xyz, p = position, n = normal; float own = hash(root.xz * 1.7), beat = uTime * mix(1.1, 5.2, uMove) + own * mix(6.28, 1.4, uMove), part = aKind.y, side = part == 1. || part == 3. ? -1. : 1.;
   if (part > 2.5) { float a = sin(beat + side * 1.57) * .42 * uMove; p = turnX(p, vec3(0., .84, 0.), a); n = turnX(n, vec3(0.), a); }
   else if (part > .5) { float a = uMove > .1 ? sin(beat + side * .9 + own) * .5 * uMove : -max(0., sin(beat * .8 + side * 1.2 + own * 9.) - .35) * .55; vec3 at = vec3(0., uMove > .1 ? 1.37 : .62, 0.); p = turnX(p, at, a); n = turnX(n, vec3(0.), a); }
+  float spin = sin(beat * .23 + own * 11.) * .75 * uMove * uMove, sc = cos(spin), ss = sin(spin); // turning as they dance, some low and some upright
+  p.xz = mat2(sc, ss, -ss, sc) * p.xz; n.xz = mat2(sc, ss, -ss, sc) * n.xz; p.y *= 1. - .14 * uMove * uMove * smoothstep(.55, .8, hash(root.zx * .9)) * (.6 + .4 * sin(beat * .5));
   float lean = sin(beat * .5 + own * 9.) * (.02 + .14 * uMove) * p.y; p.x += lean; p.y += abs(sin(beat)) * .10 * uMove; p.z += sin(beat * .31 + own * 5.) * .05 * p.y;
   vec3 skin = mix(vec3(.36,.23,.15), vec3(.58,.40,.27), hash(root.zx * 2.3)); float scarf = step(.52, own);
-  vC = aKind.x < .5 ? aCol : aKind.x < 1.5 ? instanceColor * (.93 + .07 * sin(position.y * 40.)) : aKind.x < 2.5 ? skin : mix(aCol, instanceColor * .85, scarf);
+  vC = aKind.x < .5 ? aCol : aKind.x < 1.5 ? instanceColor * (.93 + .07 * sin(position.y * 40.)) : aKind.x < 2.5 ? skin : aKind.x < 3.5 ? mix(aCol, instanceColor * .85, scarf) : aCol * instanceColor;
   p *= smoothstep(own * .6, own * .6 + .4, uDay > .5 ? uCrowd.x : uCrowd.y); // people come and go one by one
   vec4 w = instanceMatrix * vec4(p, 1.); vP = w.xyz; vN = normalize(mat3(instanceMatrix) * n); vY = position.y; gl_Position = projectionMatrix * viewMatrix * w;
 }`;

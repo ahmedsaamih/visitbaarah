@@ -142,7 +142,7 @@ export default async function HomePage() {
 
       <Stop at="koadi">
         <h2>Eid al-Fitr: Koadi and Bodu Beru</h2>
-        <p>On the beach by the new jetty, people dress in palm leaves, cover themselves in charcoal and dance to the bodu beru drums. About nine in ten islanders take part.</p>
+        <p>On the beach by the new jetty, people become Maali, dressed in palm leaves, masks and charcoal, and dance to the bodu beru drums. About nine in ten islanders take part.</p>
         <p>Visitors are guests, not an audience.</p>
         {activities.length > 0 && <><h3>What&apos;s on</h3><Items items={activities} detail={(i) => ({ kind: activities[i].duration, price: priceText(activities[i].price, activities[i].priceUnit) })} /></>}
       </Stop>
