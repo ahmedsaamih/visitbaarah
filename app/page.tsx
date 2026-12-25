@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import Flight from "@/components/island/Flight";
+import Stop from "@/components/island/Stop";
+import type { SpotId } from "@/components/island/spots";
 import Gallery from "@/components/site/Gallery";
 import Photo from "@/components/site/Photo";
 import PlaceCard from "@/components/site/PlaceCard";
@@ -17,8 +19,26 @@ const MENU_ORDER = ["breakfast", "lunch", "dinner", "snacks", "desserts", "drink
 const priceText = (price: string | null, unit: string) =>
   price === null ? "Ask for price" : Number(price) === 0 ? "Free" : `${fmtMoney(price)} ${unitLabel(unit)}`.trim();
 
-/** With only one or two items, put them beside the heading instead of leaving half the page empty. */
-const few = (items: unknown[]) => (items.length > 0 && items.length < 3 ? "split top-align" : "");
+type Item = { id: number; name: string; shortDescription: string | null; description: string | null; media: { url: string }[] };
+/** Tours, events and activities added in the admin. */
+function Items({ items, detail }: { items: Item[]; detail: (index: number) => { kind?: string | null; price?: string } }) {
+  return (
+    <ul className="cards">
+      {items.map((item, i) => {
+        const { kind, price } = detail(i);
+        return (
+          <li key={item.id} className="card">
+            {item.media[0] && <div className="pic"><Photo src={item.media[0].url} alt="" sizes="(min-width: 600px) 440px, 100vw" /></div>}
+            <h3>{item.name}</h3>
+            {kind && <p className="kind">{kind}</p>}
+            <p className="body">{item.shortDescription || item.description}</p>
+            {price && <p className="price">{price}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export default async function HomePage() {
   const [data, settings] = await Promise.all([getHomepageData(), getSiteSettings()]);
@@ -33,141 +53,91 @@ export default async function HomePage() {
     geo: { "@type": "GeoCoordinates", latitude: 6.814, longitude: 73.212 },
     ...(settings.heroImage && { image: settings.heroImage }),
   };
+  const beach = tours.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
+  const stops: SpotId[] = ["sky", "harbour", "village", "bay", "mangroves", "wetland", "reef", "pitch", ...(beach ? ["beach" as const] : []), "leaving"];
 
   return (
-    <SiteShell>
+    <SiteShell askInFooter={false}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(destination).replace(/</g, "\\u003c") }} />
+      <Flight stops={stops} />
 
-      <section className={`hero on-dark ${settings.heroImage ? "" : "no-photo"}`}>
-        {settings.heroImage && <div className="hero-photo"><Photo src={settings.heroImage} alt="Baarah from above" sizes="100vw" priority /></div>}
-        <div className="hero-words">
+      <section className="stop first" data-stop="sky" id="sky">
+        <div className="stop-card">
           <h1>The Maldives, without the resort</h1>
           <p className="lead">Baarah is an everyday island in the far north, with mangrove lagoons on one side and the open reef on the other.</p>
           <div className="btns">
-            <Link href="/businesses" className="btn">Find a place to stay</Link>
-            <a href="#getting-here" className="btn line">How to get here</a>
+            <a href="#getting-here" className="btn">Fly in</a>
+            <Link href="/businesses" className="btn line">Find a place to stay</Link>
           </div>
         </div>
       </section>
 
-      <section className="band">
-        <div className={`wrap ${settings.aboutImage ? "split" : ""}`}>
-          <div className={settings.aboutImage ? "" : "head"} style={settings.aboutImage ? undefined : { marginBottom: 0 }}>
-            <h2>About 1,100 people call Baarah home</h2>
-            <p className="lead">They fish, farm and run the shops, cafés and guesthouses you&apos;ll use. You stay in the village, eat what was caught that day, and say good morning to the same people all week.</p>
-            <p className="muted">The island is in Haa Alif Atoll, about 294 km north of Malé.</p>
-          </div>
-          {settings.aboutImage && <div className="photo" style={{ position: "relative" }}><Photo src={settings.aboutImage} alt="Life on Baarah" sizes="(min-width: 900px) 540px, 100vw" /></div>}
-        </div>
-      </section>
-
-      <section id="nature" className="band leaf on-dark">
-        <div className="wrap split top-align">
-          <div>
-            <h2>What lives around the island</h2>
-            <p className="lead muted">The wetland is protected by law, and the reef is a short boat ride from the harbour.</p>
-          </div>
-          <ul className="wonders">
-            <li><h3>The mangrove lagoons</h3><p>Around 39 hectares of mangrove stand in shallow, milky water across ten parts of the island. Young reef fish shelter between the roots.</p></li>
-            <li><h3>Baarah Corner</h3><p>A reef that starts at 8 metres and drops to about 25. Divers come for grey reef sharks, turtles, eagle rays and, in season, mantas.</p></li>
-            <li><h3>A protected wetland</h3><p>The government declared the mangrove a protected area in December 2018. Keep to the paths and take your litter with you.</p></li>
+      <Stop at="harbour" anchor="getting-here">
+        <h2>Getting to Baarah</h2>
+        <ol className="route">
+          <li><h3>Fly from Malé to Hanimaadhoo</h3><p className="muted">A domestic flight from Velana International Airport to Hanimaadhoo (HAQ).</p></li>
+          <li><h3>Take a speedboat to Baarah</h3><p className="muted">It&apos;s 4.5 nautical miles, about 10 minutes. The boat comes in through a channel in the reef.</p></li>
+          <li><h3>Get around the island</h3><p className="muted">You can walk most places. Buggies and taxis cover the rest.</p></li>
+        </ol>
+        {services.length > 0 && (
+          <ul className="rows">
+            {services.map((s) => (
+              <li key={s.id}>
+                <div><strong>{s.name}</strong><span className="muted">{s.shortDescription || s.description}</span></div>
+                <span className="price">{s.price === null ? "Ask" : Number(s.price) === 0 ? "Free" : fmtMoney(s.price)}{s.price !== null && Number(s.price) > 0 && <small>{unitLabel(s.priceUnit)}</small>}</span>
+              </li>
+            ))}
           </ul>
-        </div>
-      </section>
+        )}
+        <p><Link href="/contact" className="btn green">Ask about transfers</Link></p>
+      </Stop>
 
-      {tours.length > 0 && (
-        <section id="tours" className="band">
-          <div className="wrap">
-            <div className="head"><h2>Things to do</h2></div>
-            <ul className="cards">
-              {tours.map((t) => (
-                <li key={t.id} className="card">
-                  {t.media[0] && <div className="pic"><Photo src={t.media[0].url} alt="" sizes="(min-width: 900px) 380px, (min-width: 600px) 50vw, 100vw" /></div>}
-                  <h3>{t.name}</h3>
-                  {t.duration && <p className="kind">{t.duration}</p>}
-                  <p className="body">{t.shortDescription || t.description}</p>
-                  <p className="price">{priceText(t.price, t.priceUnit)}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
+      <Stop at="village" anchor="places">
+        <h2>About 1,100 people call Baarah home</h2>
+        <p>They fish, farm and run the shops, cafés and guesthouses you&apos;ll use. You stay in the village, eat what was caught that day, and say good morning to the same people all week.</p>
+        {settings.aboutImage && <div className="card"><div className="pic"><Photo src={settings.aboutImage} alt="Life on Baarah" sizes="(min-width: 600px) 440px, 100vw" /></div></div>}
+        {places.length > 0 && <ul className="cards">{places.map((p) => <PlaceCard key={p.id} place={p} />)}</ul>}
+        <p><Link href="/businesses" className="text-link">See every place on Baarah</Link></p>
+      </Stop>
 
-      <section id="history" className="band mist">
-        <div className="wrap split ship-side">
-          <Image className="ship" src="/images/emblem.webp" alt="A dhoni moored between two mangrove trees at sunset, the Visit Baarah emblem" width={500} height={486} />
-          <div>
-            <h2>The ship that was hidden in the mangroves</h2>
-            <p className="lead">In the 1500s the Portuguese ruled the Maldives from Malé. Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
-            <p>Island tradition says she was built here, out of sight in Baarah&apos;s mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
-            <ol className="dates">
-              <li><strong>1558</strong>Portuguese rule begins</li>
-              <li><strong>1573</strong>Thakurufaanu retakes Malé</li>
-              <li><strong>2018</strong>The mangroves are protected</li>
-            </ol>
-          </div>
-        </div>
-      </section>
+      <Stop at="bay" anchor="history">
+        <h2>The ship that was hidden in the mangroves</h2>
+        <p>In the 1500s the Portuguese ruled the Maldives from Malé. Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
+        <p>Island tradition says she was built here, out of sight in Baarah&apos;s mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
+      </Stop>
 
-      <section id="culture" className="band sun">
-        <div className={`wrap ${few(culturalEvents)}`}>
-          <div className="head" style={culturalEvents.length ? undefined : { marginBottom: 0 }}>
-            <h2>Come for Eid</h2>
-            <p className="lead">Bodu beru drums go on into the night, dancers take to the streets in costume, and neighbours cook for each other. Visitors are guests, not an audience.</p>
-            <p>Eid falls about 11 days earlier each year and rooms fill up, so <Link href="/contact" className="text-link">ask us for this year&apos;s dates</Link> before you book flights.</p>
-          </div>
-          {culturalEvents.length > 0 && (
-            <ul className="cards">
-              {culturalEvents.map((e) => (
-                <li key={e.id} className="card">
-                  {e.media[0] && <div className="pic"><Photo src={e.media[0].url} alt="" sizes="(min-width: 900px) 380px, (min-width: 600px) 50vw, 100vw" /></div>}
-                  <h3>{e.name}</h3>
-                  {(e.period || e.category) && <p className="kind">{e.period || e.category}</p>}
-                  <p className="body">{e.shortDescription || e.description}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
+      <Stop at="mangroves" anchor="nature">
+        <h2>Lagoons that ring the island</h2>
+        <p>Around 39 hectares of mangrove stand in shallow, milky water across ten parts of the island. Young reef fish shelter between the roots.</p>
+      </Stop>
 
-      {activities.length > 0 && (
-        <section id="events" className="band">
-          <div className="wrap">
-            <div className="head"><h2>What&apos;s on</h2></div>
-            <ul className="cards">
-              {activities.map((a) => (
-                <li key={a.id} className="card">
-                  {a.media[0] && <div className="pic"><Photo src={a.media[0].url} alt="" sizes="(min-width: 900px) 380px, (min-width: 600px) 50vw, 100vw" /></div>}
-                  <h3>{a.name}</h3>
-                  {a.duration && <p className="kind">{a.duration}</p>}
-                  <p className="body">{a.shortDescription || a.description}</p>
-                  <p className="price">{priceText(a.price, a.priceUnit)}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      )}
+      <Stop at="wetland">
+        <h2>Protected by law</h2>
+        <p>The government declared the mangrove a protected area in December 2018. Keep to the paths and take your litter with you.</p>
+      </Stop>
 
-      {places.length > 0 && (
-        <section id="places" className="band">
-          <div className={`wrap ${few(places)}`}>
-            <div className="head"><h2>Stay and eat with islanders</h2><p><Link href="/businesses" className="text-link">See every place on Baarah</Link></p></div>
-            <ul className="cards">{places.map((p) => <PlaceCard key={p.id} place={p} />)}</ul>
-          </div>
-        </section>
-      )}
+      <Stop at="reef">
+        <h2>Under the surface at Baarah Corner</h2>
+        <p>The reef starts at 8 metres and drops to about 25. Divers come for grey reef sharks, turtles, eagle rays and, in season, mantas.</p>
+      </Stop>
 
-      {menu.length > 0 && (
-        <section id="food" className="band mist">
-          <div className="wrap">
-            <div className="head"><h2>What you&apos;ll eat</h2></div>
-            {settings.diningImage && <div className="place-photo" style={{ marginBottom: 44 }}><Photo src={settings.diningImage} alt="Food on Baarah" sizes="(min-width: 1200px) 1090px, 100vw" /></div>}
-            <div className="menu">
+      <Stop at="pitch" anchor="culture">
+        <h2>Come for Eid</h2>
+        <p>Bodu beru drums go on into the night, dancers take to the streets in costume, and neighbours cook for each other. Visitors are guests, not an audience.</p>
+        <p>Eid falls about 11 days earlier each year and rooms fill up, so <Link href="/contact" className="text-link">ask us for this year&apos;s dates</Link> before you book flights.</p>
+        {culturalEvents.length > 0 && <Items items={culturalEvents} detail={(i) => ({ kind: culturalEvents[i].period || culturalEvents[i].category })} />}
+        {activities.length > 0 && <><h3>What&apos;s on</h3><Items items={activities} detail={(i) => ({ kind: activities[i].duration, price: priceText(activities[i].price, activities[i].priceUnit) })} /></>}
+      </Stop>
+
+      {beach && (
+        <Stop at="beach" wide>
+          {tours.length > 0 && <div><h2>Things to do</h2><Items items={tours} detail={(i) => ({ kind: tours[i].duration, price: priceText(tours[i].price, tours[i].priceUnit) })} /></div>}
+          {menu.length > 0 && (
+            <div>
+              <h2>What you&apos;ll eat</h2>
+              {settings.diningImage && <div className="card"><div className="pic"><Photo src={settings.diningImage} alt="Food on Baarah" sizes="(min-width: 600px) 560px, 100vw" /></div></div>}
               {menu.map((g) => (
-                <div key={g.category}>
+                <div key={g.category} className="menu-group">
                   <h3>{g.category[0].toUpperCase() + g.category.slice(1)}</h3>
                   <ul className="rows">
                     {g.items.map((i) => (
@@ -177,59 +147,34 @@ export default async function HomePage() {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-      )}
-
-      {gallery.length > 0 && (
-        <section id="gallery" className="band">
-          <div className="wrap"><div className="head"><h2>Baarah in photos</h2></div><Gallery photos={gallery.map(({ id, url }) => ({ id, url }))} label="Baarah" /></div>
-        </section>
-      )}
-
-      {reviews.length > 0 && (
-        <section id="reviews" className="band leaf on-dark">
-          <div className="wrap">
-            <div className="head"><h2>From people who came</h2></div>
-            <div className="quotes">
-              {reviews.map((r) => (
-                <figure key={r.id}>
-                  <p className="stars" role="img" aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}</p>
-                  <blockquote>{r.content}</blockquote>
-                  <figcaption>{[r.guestName, r.guestCountry].filter(Boolean).join(", ")}</figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      <section id="getting-here" className="band mist">
-        <div className="wrap split top-align">
-          <div>
-            <h2>Getting to Baarah</h2>
-            <p className="lead">It takes two steps from Malé. Tell your guesthouse your flight times and they can arrange the boat.</p>
-            <p style={{ marginTop: 24 }}><Link href="/contact" className="btn green">Ask about transfers</Link></p>
-          </div>
-          <div>
-            <ol className="route">
-              <li><h3>Fly from Malé to Hanimaadhoo</h3><p className="muted">A domestic flight from Velana International Airport to Hanimaadhoo (HAQ).</p></li>
-              <li><h3>Take a speedboat to Baarah</h3><p className="muted">About 45 minutes across the atoll.</p></li>
-              <li><h3>Get around the island</h3><p className="muted">You can walk most places. Buggies and taxis cover the rest.</p></li>
-            </ol>
-            {services.length > 0 && (
-              <ul className="rows" style={{ marginTop: 40 }}>
-                {services.map((s) => (
-                  <li key={s.id}>
-                    <div><strong>{s.name}</strong><span className="muted">{s.shortDescription || s.description}</span></div>
-                    <span className="price">{s.price === null ? "Ask" : Number(s.price) === 0 ? "Free" : fmtMoney(s.price)}{s.price !== null && Number(s.price) > 0 && <small>{unitLabel(s.priceUnit)}</small>}</span>
-                  </li>
+          )}
+          {gallery.length > 0 && <div><h2>Baarah in photos</h2><Gallery photos={gallery.map(({ id, url }) => ({ id, url }))} label="Baarah" /></div>}
+          {reviews.length > 0 && (
+            <div>
+              <h2>From people who came</h2>
+              <div className="quotes">
+                {reviews.map((r) => (
+                  <figure key={r.id}>
+                    <p className="stars" role="img" aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}</p>
+                    <blockquote>{r.content}</blockquote>
+                    <figcaption>{[r.guestName, r.guestCountry].filter(Boolean).join(", ")}</figcaption>
+                  </figure>
                 ))}
-              </ul>
-            )}
-          </div>
+              </div>
+            </div>
+          )}
+        </Stop>
+      )}
+
+      <Stop at="leaving">
+        <h2>Now come and see it</h2>
+        <p>Tell us when you&apos;d like to come. We&apos;ll help with rooms, boats and dates.</p>
+        <div className="btns">
+          <Link href="/contact" className="btn">Send a message</Link>
+          <Link href="/businesses" className="btn line">Find a place to stay</Link>
         </div>
-      </section>
+        <p className="credit">Island model based on Copernicus Sentinel data (2023&ndash;2026) and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a>, with house outlines from <a href="https://sites.research.google/gr/open-buildings/" target="_blank" rel="noopener noreferrer">Google Open Buildings</a> (CC BY 4.0). Trees, boats and the look of each house are illustrations.</p>
+      </Stop>
     </SiteShell>
   );
 }

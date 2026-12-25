@@ -1,0 +1,312 @@
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
+  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector3, WebGLRenderer, InstancedBufferGeometry,
+  type Texture,
+} from "three";
+import * as glsl from "./shaders";
+import * as make from "./shapes";
+import { KINDS, MANGROVE, PALM, leafPicture, leafyPalm, leafyTree } from "./trees";
+import { SPOTS, type Spot, type SpotId } from "./spots";
+
+const RAD = Math.PI / 180;
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const CELL = 60, cell = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
+/** Gentle at both ends without rushing the middle. */
+const smooth = (t: number) => t * 0.35 + t * t * (3 - 2 * t) * 0.65;
+const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+/** Where the camera is in the story: at stop `from`, or part of the way (`t`) to the next one. `stay` runs 0 to 1 while a stop is being read. */
+export type Place = { from: number; t: number; stay: number };
+
+const REEF = new Vector3(...SPOTS.reef.look);
+const ROUTE: [number, number][] = [[-820, -1620], [-690, -1290], [-600, -1050], [-455, -745], [-312, -450], [-190, -290], [-40, -190], [74, -150], [103, -108]]; // through the reef channel to the pier
+const DAY_SUN = new Vector3(0.55, 0.72, -0.42).normalize(), DUSK_SUN = new Vector3(-0.95, 0.13, -0.28).normalize();
+
+type Pose = { look: number[]; turn: number; tilt: number; far: number; dusk: number };
+const TRIP = 2.4; // seconds for a clicked flight
+
+export class World {
+  readonly camera = new PerspectiveCamera(38, 1, 1, 60000);
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private island = new Group();
+  private under = new Group();
+  private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 0 }, uLeaf: { value: null as Texture | null } };
+  private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
+  private boat!: Mesh; private eid = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number }[] = [];
+  private swimmers: { mesh: Mesh; r: number; y: number; speed: number; phase: number; squash: number }[] = [];
+  private rings = new Map<number, ShaderMaterial>();
+  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number } | null = null; private drift = { x: 0, y: 0 };
+  private width = 1; private height = 1; private phone = false; private ratio = 1; private slow = 0; private pace = 16;
+
+  constructor(canvas: HTMLCanvasElement, private stops: SpotId[], phone: boolean) {
+    this.phone = phone;
+    const picture = { alpha: false, antialias: true, powerPreference: "high-performance" } as const; // no see-through pixels: the page must not shine through leaf edges
+    this.renderer = new WebGLRenderer({ canvas, context: (canvas.getContext("webgl2", picture) ?? undefined) as WebGLRenderingContext | undefined, ...picture });
+    this.renderer.info.autoReset = true;
+    this.scene.add(this.island, this.under);
+  }
+
+  async load(base = "/island") {
+    const loader = new TextureLoader(), large = !this.phone && this.renderer.capabilities.maxTextureSize >= 4096;
+    const [ground, shore, bin] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); })]);
+    ground.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
+    shore.generateMipmaps = false; shore.minFilter = LinearFilter;
+    this.shared.uRipple.value = ripples();
+    this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(); this.addEid(); this.addRings(); this.addReef();
+  }
+
+  private material(vertexShader: string, fragmentShader: string, extra: ConstructorParameters<typeof ShaderMaterial>[0] = {}) {
+    const { uniforms, ...rest } = extra;
+    return new ShaderMaterial({ vertexShader, fragmentShader, uniforms: { ...this.shared, uWag: { value: 0 }, uFlap: { value: 0 }, ...uniforms }, ...rest });
+  }
+  private solid(uniforms = {}) { return this.material(glsl.SOLID_VS, glsl.SOLID_FS, { side: DoubleSide, uniforms }); }
+
+  private addSea(ground: Texture, shore: Texture) {
+    const dome = new Mesh(new SphereGeometry(1, 32, 24), this.material(glsl.SKY_VS, glsl.SKY_FS, { side: DoubleSide, depthWrite: false }));
+    dome.frustumCulled = false; dome.renderOrder = -10; this.scene.add(dome);
+    const sea = new Mesh(new PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), this.material(glsl.GROUND_VS, glsl.GROUND_FS, { uniforms: { uGround: { value: ground }, uShore: { value: shore } } }));
+    this.island.add(sea);
+    const clouds = new InstancedMesh(new PlaneGeometry(2, 2), this.material(glsl.CLOUD_VS, glsl.CLOUD_FS, { transparent: true, depthWrite: false }), 13), r = random(5), m = new Matrix4();
+    for (let i = 0; i < 13; i++) { const a = r() * 6.28, far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
+    clouds.frustumCulled = false; clouds.renderOrder = 5; this.island.add(clouds);
+  }
+
+  private addPlants(data: DataView) {
+    const houses = data.getUint32(0, true), all = data.getUint32(4, true), walls = data.getUint32(8, true), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), lamps: number[] = [];
+    const homes = new InstancedMesh(make.house(), this.material(glsl.HOUSE_VS, glsl.HOUSE_FS, { side: DoubleSide }), houses);
+    let o = 12;
+    for (let i = 0; i < houses; i++, o += 12) {
+      const x = data.getInt16(o, true) / 10, z = data.getInt16(o + 2, true) / 10, a = data.getInt16(o + 4, true) / 1000;
+      homes.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(up, a), new Vector3(data.getUint8(o + 6) / 5, data.getUint8(o + 8) / 10, data.getUint8(o + 7) / 5)));
+      homes.setColorAt(i, c.setRGB(data.getUint8(o + 9) / 255, data.getUint8(o + 10) / 255, data.getUint8(o + 11) / 255));
+      if (i % 5 === 0) lamps.push(x + Math.cos(a) * 6, 4, z + Math.sin(a) * 6, 9);
+    }
+    this.island.add(homes);
+    this.addLamps(lamps);
+    const fence = new InstancedMesh(new make.Shape().box(-0.5, 0, -0.5, 0.5, 1, 0.5, [0.80, 0.78, 0.72]).build(), this.solid(), walls), first = o + all * 10;
+    for (let i = 0; i < walls; i++) { const at = first + i * 8, own = (i * 7919) % 100 / 100; fence.setMatrixAt(i, m.compose(new Vector3(data.getInt16(at, true) / 10, 0, data.getInt16(at + 2, true) / 10), q.setFromAxisAngle(up, data.getInt16(at + 4, true) / 1000), new Vector3(data.getUint8(at + 6) / 10, 1.25, 0.2))); fence.setColorAt(i, own < 0.12 ? c.setRGB(0.72, 0.95, 0.95) : c.setScalar(0.84 + own * 0.16)); }
+    fence.computeBoundingSphere(); this.island.add(fence);
+    // Light versions of all trees, in tiles so whatever is off screen is skipped. Phones get fewer, slightly larger ones
+    this.groveData = data; this.shared.uLeaf.value = leafPicture();
+    const count = Math.floor(all * (this.phone ? 0.6 : 1)), tiles = new Map<string, number[]>(), soft = { side: DoubleSide, alphaToCoverage: true } as const;
+    for (let i = 0; i < count; i++) {
+      const at = o + i * 10, x = data.getInt16(at, true) / 10, z = data.getInt16(at + 2, true) / 10, kind = this.kindOf(at), span = kind >= MANGROVE ? 900 : 700, tile = `${kind},${Math.floor(x / span)},${Math.floor(z / span)}`, key = cell(x, z);
+      if (!tiles.has(tile)) tiles.set(tile, []); tiles.get(tile)!.push(at);
+      if (!this.grove.has(key)) this.grove.set(key, []); this.grove.get(key)!.push(at);
+    }
+    const light = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 1 } }), full = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0 } });
+    const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(6, true) : leafyTree(k, 6, true)));
+    for (const [tile, list] of tiles) {
+      const mesh = new InstancedMesh(simple[Number(tile.split(",")[0])], light, list.length);
+      list.forEach((at, i) => { this.seat(at, m, c); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
+      mesh.computeBoundingSphere(); this.island.add(mesh); this.stands.push({ mesh, all: list.length });
+    }
+    // The detailed trees: a fixed number, always handed to whichever trees are closest to the camera
+    const room = this.phone ? 150 : 330;
+    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 10 : 13), full, k === PALM ? room * 2 : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); this.leafy.push(mesh); this.island.add(mesh); }
+  }
+
+  private kindOf(at: number) { const kind = this.groveData.getUint8(at + 4); return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }
+  /** Place, size, direction and colour of a tree: the same for its light and its detailed version, so the change hardly shows. */
+  private seat(at: number, m: Matrix4, c: Color) {
+    const d = this.groveData, own = ((at * 7919) % 1000) / 1000, palm = d.getUint8(at + 4) === 2, s = (d.getUint8(at + 5) / 100) * (palm ? 1.05 : this.phone ? 1.3 : 1.12), tint = 0.92 + ((own * 53) % 1) * 0.2;
+    m.compose(new Vector3(d.getInt16(at, true) / 10, 0, d.getInt16(at + 2, true) / 10), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), own * 6.28), new Vector3(s, s * (0.88 + ((own * 31) % 1) * 0.3), s));
+    if (palm) c.setRGB(0.36 * tint, 0.41 * tint, 0.2); else leafGreen(c, d.getUint8(at + 6) / 255, d.getUint8(at + 7) / 255, d.getUint8(at + 8) / 255, tint, (own * 71) % 1);
+  }
+
+  /** Picks the trees in front of the camera, nearest first, until the detailed ones are used up. */
+  private fillGrove() {
+    const p = this.camera.position, d = this.camera.getWorldDirection(new Vector3()), turn = Math.atan2(d.x, d.z), last = this.groveAt;
+    const slack = Math.max(5, p.y * 0.07);
+    if (Math.hypot(p.x - last.x, p.z - last.z) < slack && Math.abs(p.y - last.y) < slack && Math.abs(turn - last.turn) < 0.07) return;
+    this.groveAt = { x: p.x, z: p.z, y: p.y, turn };
+    const spread = Math.atan(Math.tan((this.camera.fov / 2) * RAD) * this.camera.aspect) * 1.25 + 0.3, l = Math.hypot(d.x, d.z) || 1, near: { at: number; far: number }[] = [], reach = p.y > 700 ? 0 : 560;
+    for (let i = Math.floor((p.x - reach) / CELL); i <= (p.x + reach) / CELL; i++) for (let j = Math.floor((p.z - reach) / CELL); j <= (p.z + reach) / CELL; j++) {
+      const list = reach ? this.grove.get(cell(i * CELL + 1, j * CELL + 1)) : undefined; if (!list) continue;
+      const x = (i + 0.5) * CELL - p.x, z = (j + 0.5) * CELL - p.z, far = Math.hypot(x, z);
+      if (far > CELL * 1.5 && Math.acos(clamp((x * d.x + z * d.z) / (far * l), -1, 1)) > spread + CELL / far) continue;
+      for (const at of list) near.push({ at, far: Math.hypot(this.groveData.getInt16(at, true) / 10 - p.x, this.groveData.getInt16(at + 2, true) / 10 - p.z) });
+    }
+    near.sort((a, b) => a.far - b.far);
+    const used = new Array(KINDS + 1).fill(0), m = new Matrix4(), c = new Color();
+    let radius = near.length ? Math.min(reach, near[near.length - 1].far) : 0;
+    for (const { at, far } of near) {
+      const k = this.kindOf(at);
+      if (used[k] >= this.leafy[k].instanceMatrix.count) { radius = far; break; }
+      this.seat(at, m, c); this.leafy[k].setMatrixAt(used[k], m); this.leafy[k].setColorAt(used[k]++, c);
+    }
+    this.leafy.forEach((mesh, k) => { mesh.count = used[k]; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; });
+    this.shared.uNear.value = Math.max(0.01, radius);
+  }
+
+  private addLamps(list: number[]) {
+    const n = list.length / 4, p = new Float32Array(n * 3), s = new Float32Array(n), g = new BufferGeometry();
+    for (let i = 0; i < n; i++) { p.set(list.slice(i * 4, i * 4 + 3), i * 3); s[i] = list[i * 4 + 3]; }
+    g.setAttribute("position", new BufferAttribute(p, 3)); g.setAttribute("aSize", new BufferAttribute(s, 1));
+    const lamps = new Points(g, this.material(glsl.LAMP_VS, glsl.LAMP_FS, { transparent: true, depthWrite: false, blending: AdditiveBlending }));
+    lamps.renderOrder = 6; lamps.userData.night = true; this.island.add(lamps);
+  }
+
+  private addBoats() {
+    const paint = this.solid(), put = (g: BufferGeometry, x: number, z: number, turn: number, size: number, y = 0) => { const mesh = new Mesh(g, paint); mesh.position.set(x, y, z); mesh.rotation.y = turn * RAD; mesh.scale.setScalar(size); this.island.add(mesh); this.afloat.push({ mesh, y, size }); return mesh; };
+    const blue = make.dhoni([0.16, 0.42, 0.62]), green = make.dhoni([0.12, 0.45, 0.34]), red = make.dhoni([0.74, 0.27, 0.2]);
+    put(blue, 139, -108, 14, 1.1); put(green, 92, -40, 200, 1.15); put(red, 118, -152, 70, 1.1); put(green, 40, 60, 140, 1.1); put(blue, 10, -210, 60, 1.05); put(red, 150, -262, 15, 1);
+    const white = make.skiff([0.86, 0.88, 0.88]), trim = make.skiff([0.3, 0.52, 0.62]);
+    for (let i = 0; i < 5; i++) { const t = 0.412 + i * 0.105; put(i % 3 ? white : trim, 187 + 26.5 * t - 8.6, -128 - 96 * t - 2.6, 74, 0.95); }
+    put(trim, 217, -196, 196, 0.95); put(white, 213, -168, 188, 0.9); put(white, 121, 17, 62, 0.9);
+    const { deck, shade } = make.jetties(); this.island.add(new Mesh(deck, paint));
+    const dark = this.material("varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }", glsl.SHADE_FS, { transparent: true, depthWrite: false });
+    for (let i = 0; i < shade.length; i += 2) { const [x, z, long, wide] = shade[i], under = new Mesh(new PlaneGeometry(long + 3, wide * 1.25 + 1.4).rotateX(-Math.PI / 2), dark); under.position.set(x - 0.8, 0.12, z + 0.6); under.rotation.y = shade[i + 1][0]; this.island.add(under); }
+    put(make.sailingShip(), SPOTS.bay.look[0], SPOTS.bay.look[2], 24, 1.35, 0.1);
+    this.boat = put(make.speedboat(), ...ROUTE[0], 0, 1.7);
+    this.wake = new Mesh(new PlaneGeometry(26, 120).rotateX(-Math.PI / 2).translate(0, 0.15, -62), this.material("varying vec2 vU; void main() { vU = vec2(uv.x, uv.y); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }", glsl.WAKE_FS, { transparent: true, depthWrite: false, side: DoubleSide }));
+    this.island.add(this.wake);
+  }
+
+  /** Eid on the pitch: drummers and dancers in a ring, neighbours around them, strings of lights. */
+  private addEid() {
+    const [cx, cz] = SPOTS.pitch.pin, people = new InstancedMesh(make.person(), this.solid(), 130), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), r = random(3), lights: number[] = [];
+    const dress = ["#f4b942", "#d8433a", "#2f8f6b", "#f3f0e6", "#2d6fa8", "#e8743b"];
+    for (let i = 0; i < 130; i++) { const ring = i < 26 ? 9 : i < 40 ? 4 : 17 + r() * 13, a = i < 26 ? (i / 26) * 6.283 : r() * 6.283; people.setMatrixAt(i, m.compose(new Vector3(cx + Math.cos(a) * ring, 0, cz + Math.sin(a) * ring), q.setFromAxisAngle(up, -a + 1.57), new Vector3(1.25, 1.2 + r() * 0.15, 1.25))); people.setColorAt(i, c.set(i < 26 ? dress[i % 2] : i < 40 ? "#f3f0e6" : dress[Math.floor(r() * 6)]).convertLinearToSRGB()); }
+    people.computeBoundingSphere(); this.eid.add(people); this.island.add(this.eid);
+    const poles = new make.Shape(), n = 10;
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, x = cx + Math.cos(a) * 33, z = cz + Math.sin(a) * 33, x2 = cx + Math.cos(b) * 33, z2 = cz + Math.sin(b) * 33; poles.tube([x, 0, z], [x, 7.4, z], 0.13, 0.09, [0.7, 0.66, 0.6], 4); for (let k = 0; k < 11; k++) { const t = k / 11, sag = Math.sin(t * Math.PI) * 1.5; lights.push(mix(x, x2, t), 7.3 - sag, mix(z, z2, t), 2.6); lights.push(mix(x, cx, t), 7.3 + t * 3.4 - sag, mix(z, cz, t), 2.4); } }
+    poles.tube([cx, 0, cz], [cx, 10.8, cz], 0.18, 0.1, [0.7, 0.66, 0.6], 5);
+    this.eid.add(new Mesh(poles.build(), this.solid())); this.addLamps(lights);
+  }
+
+  private addRings() {
+    this.stops.forEach((id, stop) => {
+      const spot: Spot = SPOTS[id]; if (!spot.rings) return;
+      const pos: number[] = [], side: number[] = [], long: number[] = [], index: number[] = [];
+      for (const raw of spot.rings) {
+        const pts = rounded(rounded(raw)), n = pts.length, start = pos.length / 3;
+        for (let i = 0; i <= n; i++) { const p = pts[i % n], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; for (const s of [-1, 1]) { pos.push(p[0], 1.5, p[1]); side.push((-dz / l) * s, (dx / l) * s); long.push(i / n); } if (i) { const k = start + i * 2; index.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+      }
+      const g = new BufferGeometry(); g.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("aSide", new BufferAttribute(new Float32Array(side), 2)); g.setAttribute("aLong", new BufferAttribute(new Float32Array(long), 1)); g.setIndex(index);
+      const paint = this.material(glsl.RING_VS, glsl.RING_FS, { transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, uniforms: { uOn: { value: 0 } } }), mesh = new Mesh(g, paint);
+      mesh.frustumCulled = false; mesh.renderOrder = 4; this.rings.set(stop, paint); this.island.add(mesh);
+    });
+  }
+
+  private addReef() {
+    const r = random(21), bed = (x: number, z: number) => { const out = -x, t = clamp((out + 14) / 60); return 2.4 - 14 * t * t * (3 - 2 * t) - 3 + Math.sin(x * 0.35 + z * 0.21) * 0.6 + Math.sin(z * 0.47 - x * 0.12) * 0.7; };
+    const floor = new make.Shape(), n = 64, size = 130, at = (i: number, j: number): [number, number, number] => { const x = (i / n - 0.5) * size, z = (j / n - 0.5) * size; return [x, bed(x, z), z]; };
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = 0.8 + (Math.sin(i * 0.9) * Math.cos(j * 0.7) + 1) * 0.1; floor.quad(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j), [0.80 * k, 0.73 * k, 0.58 * k]); }
+    const seabed = new Mesh(floor.build(), this.solid()); seabed.position.copy(REEF); this.under.add(seabed);
+    const m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), tints = [["#f0a878", "#f2c49a", "#c08fd6", "#e88a9a"], ["#d9b860", "#e09a78", "#c9a27e", "#e8c48e"], ["#d89a68", "#b8a878", "#e08a90", "#c9a070"]];
+    [0, 1, 2].forEach((kind) => { const each = this.phone ? 110 : 210, mesh = new InstancedMesh(make.coral(kind), this.solid(), each); for (let i = 0; i < each; i++) { const x = -26 + r() * 62, z = (r() - 0.5) * 84, s = 0.5 + r() * r() * (kind === 1 ? 2 : 2.4); mesh.setMatrixAt(i, m.compose(new Vector3(x, bed(x, z) - 0.05, z).add(REEF), q.setFromAxisAngle(up, r() * 6.28), new Vector3(s, s * (0.8 + r() * 0.5), s))); mesh.setColorAt(i, c.set(tints[kind][Math.floor(r() * 4)]).convertLinearToSRGB()); } mesh.frustumCulled = false; this.under.add(mesh); });
+    const shoal = new InstancedBufferGeometry(), base = make.fish().scale(0.62, 0.62, 0.62), many = this.phone ? 130 : 260, way = new Float32Array(many * 4), tint = new Float32Array(many * 3), hues = ["#f2c14e", "#3f8fd0", "#e9edf0", "#f08a4b"];
+    shoal.setAttribute("position", base.getAttribute("position"));
+    for (let i = 0; i < many; i++) { const kind = i % 4; way.set([r() * 1.1 + kind * 1.7, 4 + kind * 2.6 + r() * 3.5, 1 + kind * 0.7 + r() * 2.4, (0.10 + kind * 0.02) * (kind % 2 ? 1 : -1)], i * 4); c.set(hues[kind]).convertLinearToSRGB(); tint.set([c.r, c.g, c.b], i * 3); }
+    shoal.setAttribute("aWay", new InstancedBufferAttribute(way, 4)); shoal.setAttribute("aCol", new InstancedBufferAttribute(tint, 3)); shoal.instanceCount = many;
+    const fish = new Mesh(shoal, this.material(glsl.FISH_VS, glsl.SOLID_FS, { side: DoubleSide })); fish.position.copy(REEF).add(new Vector3(9, 0, 0)); fish.frustumCulled = false; this.under.add(fish);
+    const swim = (g: BufferGeometry, size: number, way: [number, number, number, number, number], u: object) => { const mesh = new Mesh(g, this.solid(u)); mesh.scale.setScalar(size); mesh.frustumCulled = false; this.under.add(mesh); this.swimmers.push({ mesh, r: way[0], y: way[1], speed: way[2], phase: way[3], squash: way[4] }); };
+    const wag = { uWag: { value: 0.16 } }, shark = make.shark();
+    swim(shark, 0.95, [15, 3.4, 0.12, 0.4, 0.55], wag); swim(shark, 0.8, [17.5, 5, 0.11, 2.3, 0.6], wag); swim(shark, 0.85, [13, 1.9, -0.1, 4.1, 0.7], wag);
+    swim(make.manta(), 1.15, [11.5, 5.6, 0.085, 1.5, 0.8], { uFlap: { value: 0.085 } }); swim(make.turtle(), 1.15, [7, 1.7, -0.07, 3.2, 1], { uFlap: { value: 0.16 } });
+    const top = new Mesh(new PlaneGeometry(400, 400).rotateX(Math.PI / 2), this.material(glsl.GROUND_VS, glsl.SURFACE_FS, { side: DoubleSide })); top.position.set(REEF.x, 0, REEF.z); this.under.add(top);
+  }
+
+  resize(width: number, height: number, device: number) {
+    this.width = width; this.height = height; this.ratio = Math.min(device, this.phone ? 1.35 : 1.5);
+    this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(width, height, false);
+    this.shared.uScale.value = (height * this.ratio) / 2 / Math.tan((this.camera.fov / 2) * RAD);
+    this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
+  }
+
+  /** Call before drawing. Lowers the resolution a little when frames keep taking too long. */
+  measure(ms: number) {
+    this.pace += (Math.min(ms, 80) - this.pace) * 0.05; this.slow++;
+    if (this.slow < 45 || this.pace < 21 || this.ratio <= 0.7) return;
+    this.slow = 0; this.ratio = Math.max(0.7, this.ratio * 0.86);
+    this.renderer.setPixelRatio(this.ratio); this.shared.uScale.value = (this.height * this.ratio) / 2 / Math.tan((this.camera.fov / 2) * RAD);
+  }
+
+  private pose(stop: number, stay: number) {
+    const s: Spot = SPOTS[this.stops[stop]], narrow = this.width / this.height < 0.8;
+    return { look: s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 12 : 16), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1), dusk: s.dusk ?? 0 };
+  }
+
+  /** Flies straight from wherever the camera is to stop `to`, instead of along the story. Call it, then render the new place. */
+  flyTo(to: number, seconds: number) { if (this.now) this.trip = { from: { ...this.now, look: [...this.now.look] }, start: seconds, to }; }
+
+  /** From one view to another: eased at both ends, pulling up and away in the middle, more so for longer trips. */
+  private between(a: Pose, b: Pose, e: number): Pose {
+    const swing = ((((b.turn - a.turn) % 360) + 540) % 360) - 180, travel = Math.hypot(a.look[0] - b.look[0], a.look[2] - b.look[2]), lift = Math.sin(Math.PI * e);
+    return { look: a.look.map((v, i) => mix(v, b.look[i], e)), turn: a.turn + swing * e, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(18, travel / 45), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * travel * 0.55, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
+  }
+
+  /** `seconds` is real time for clicked flights; `time` moves the water and animals; `pointer` is -0.5 to 0.5 across the screen. */
+  render({ from, t, stay }: Place, time: number, seconds = time, pointer = { x: 0, y: 0 }) {
+    const to = Math.min(from + 1, this.stops.length - 1), u = this.shared, done = this.trip ? clamp((seconds - this.trip.start) / TRIP) : 1;
+    let view = this.between(this.pose(from, stay), this.pose(to, 0), smooth(t));
+    if (this.trip && done < 1) view = this.between(this.trip.from, view, done < 0.5 ? 4 * done ** 3 : 1 - (2 - 2 * done) ** 3 / 2);
+    else this.trip = null;
+    this.now = view;
+    const { far } = view, look = new Vector3(...view.look);
+    this.drift.x += (pointer.x - this.drift.x) * 0.06; this.drift.y += (pointer.y - this.drift.y) * 0.06;
+    const turn = (view.turn + this.drift.x * 7) * RAD, tilt = clamp(view.tilt + this.drift.y * 4, 1, 85) * RAD;
+    const position = new Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(far).add(look);
+    const under = position.y < 0.15;
+    if (!under && position.y < 1.2) position.y = 1.2;
+    u.uTime.value = time; u.uDusk.value = view.dusk; u.uUnder.value = under ? 1 : 0;
+    u.uSun.value.copy(DAY_SUN).lerp(DUSK_SUN, u.uDusk.value).normalize();
+    u.uCloud.value = clamp((far - 700) / 1200); u.uWide.value = clamp(far * 0.0042, 0.5, 9);
+    this.eid.visible = u.uDusk.value > 0.15; this.island.visible = !under; this.under.visible = under;
+    this.camera.near = under ? 0.3 : clamp(position.y * 0.08, 0.6, 60); this.camera.position.copy(position); this.camera.lookAt(look);
+    // Keep the place clear of the text: beside the card on wide screens, above it on phones
+    const wide = this.width >= 900;
+    this.camera.setViewOffset(this.width, this.height, wide ? -this.width * 0.17 : 0, wide ? 0 : this.height * 0.2, this.width, this.height);
+    if (!under) this.fillGrove();
+    // From high up the trees are a few pixels each and already painted on the ground, so fewer are drawn
+    const share = 1 - clamp((position.y - 700) / 1300) * 0.55; for (const { mesh, all } of this.stands) mesh.count = Math.ceil(all * share);
+    for (const [stop, paint] of this.rings) { const on = this.trip ? (stop === this.trip.to ? done * 3 - 2 : 0) : stop === from ? 1 - t * 2.4 : stop === to ? t * 3 - 2 : 0; paint.uniforms.uOn.value = clamp(on); }
+    this.moveBoats(from, t, stay, time);
+    for (const s of this.swimmers) { const p = s.phase + time * s.speed, d = Math.sign(s.speed); s.mesh.position.set(REEF.x + Math.cos(p) * s.r * s.squash, REEF.y + s.y + Math.sin(p * 2) * 0.5, REEF.z + Math.sin(p) * s.r); s.mesh.rotation.y = Math.atan2(-Math.sin(p) * s.squash * d, Math.cos(p) * d); }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private moveBoats(from: number, t: number, stay: number, time: number) {
+    for (const b of this.afloat) { b.mesh.position.y = b.y + Math.sin(time * 1.1 + b.mesh.position.x) * 0.12; b.mesh.rotation.z = Math.sin(time * 0.8 + b.mesh.position.z) * 0.025; }
+    // The speedboat comes in through the channel as the visitor scrolls to the harbour
+    const dock = this.stops.indexOf("harbour"), run = clamp(from < dock - 1 ? 0 : from === dock - 1 ? t * 0.55 : from === dock ? 0.55 + stay * 0.45 : 1), way = 1 - (1 - run) ** 1.6;
+    const s = way * (ROUTE.length - 1), at = (v: number) => { const i = Math.min(ROUTE.length - 2, Math.floor(clamp(v, 0, ROUTE.length - 1))), f = v - i, p = (k: number) => ROUTE[clamp(k, 0, ROUTE.length - 1)], c = (k: 0 | 1) => 0.5 * (2 * p(i)[k] + (p(i + 1)[k] - p(i - 1)[k]) * f + (2 * p(i - 1)[k] - 5 * p(i)[k] + 4 * p(i + 1)[k] - p(i + 2)[k]) * f * f + (3 * p(i)[k] - p(i - 1)[k] - 3 * p(i + 1)[k] + p(i + 2)[k]) * f ** 3); return [c(0), c(1)]; };
+    const [x, z] = at(s), [x2, z2] = at(Math.min(s + 0.05, ROUTE.length - 1)), [x1, z1] = at(Math.max(s - 0.05, 0)), turn = Math.atan2(x2 - x1, z2 - z1);
+    this.boat.position.x = this.wake.position.x = x; this.boat.position.z = this.wake.position.z = z; this.boat.rotation.y = this.wake.rotation.y = turn;
+    this.wake.visible = run < 0.97; this.wake.scale.set(1, 1, 1.4 - run * 0.8);
+  }
+
+  /** Screen position of a stop's pin, or null when it is behind the camera or under water. */
+  project(id: SpotId) {
+    const [x, z] = SPOTS[id].pin, v = new Vector3(x, 4, z).project(this.camera);
+    return v.z > 1 || this.shared.uUnder.value ? null : { x: (v.x * 0.5 + 0.5) * this.width, y: (-v.y * 0.5 + 0.5) * this.height };
+  }
+  /** What the camera looks at, for the small map. */
+  get target() { const d = this.camera.getWorldDirection(new Vector3()), p = this.camera.position, k = d.y < -0.01 ? Math.min(-p.y / d.y, 6000) : 0; return { x: p.x + d.x * k, z: p.z + d.z * k, height: p.y }; }
+  get flying() { return !!this.trip; }
+  get stats() { const { calls, triangles } = this.renderer.info.render; return { calls, triangles, ratio: this.ratio }; }
+
+  dispose() {
+    this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); (m.material as ShaderMaterial | undefined)?.dispose?.(); });
+    this.shared.uRipple.value?.dispose(); this.shared.uLeaf.value?.dispose(); this.renderer.dispose();
+  }
+}
+
+/** The satellite's colour, kept inside the range real leaves have: never minty, never yellow. */
+function leafGreen(c: Color, r: number, g: number, b: number, tint: number, warm: number) { return c.setRGB(clamp(r, g * 0.72, g * 0.92) * tint * (0.94 + warm * 0.12), g * 0.92 * tint, clamp(b, g * 0.4, g * 0.52) * tint); }
+
+/** Corner cutting, so outlines drawn from map points look smooth. */
+function rounded(pts: [number, number][]): [number, number][] {
+  return pts.flatMap((p, i) => { const q = pts[(i + 1) % pts.length]; return [[p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25], [p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]] as [number, number][]; });
+}
+
+/** Small repeating picture of water slopes, made from sine waves. */
+function ripples() {
+  const n = 256, r = random(9), waves = Array.from({ length: 34 }, () => { const k = 1 + Math.floor(r() * 13), a = r() * 6.283, kx = Math.round(Math.cos(a) * k), kz = Math.round(Math.sin(a) * k); return { kx, kz, p: r() * 6.283, h: 1 / Math.pow(Math.hypot(kx, kz) || 1, 0.85) }; }), out = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let x = 0, z = 0; for (const w of waves) { const s = Math.cos(((w.kx * i + w.kz * j) / n) * 6.283 + w.p) * w.h, l = Math.hypot(w.kx, w.kz) || 1; x += (s * w.kx) / l; z += (s * w.kz) / l; } const k = (j * n + i) * 4; out[k] = clamp(128 + x * 62, 0, 255); out[k + 1] = clamp(128 + z * 62, 0, 255); out[k + 2] = 128; out[k + 3] = 255; }
+  const t = new DataTexture(out, n, n, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
