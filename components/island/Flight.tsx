@@ -23,6 +23,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     let world: World | null = null, frame = 0, gone = false, last = 0, clock = 12, at = -1, stop = -1, seen = -1, size = "", marks: { hold: number; leave: number }[] = [];
 
     // A stop is reached when its text comes up the screen and left when the text has mostly gone
+    const widths = new Map<SpotId, number>(); // reading sizes from the page every frame is slow
     const measure = () => {
       const vh = box.clientHeight, narrow = innerWidth < 900;
       marks = stops.map((id, i) => {
@@ -30,6 +31,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
         return { hold: i === 0 ? 0 : top - vh * (narrow ? 0.62 : 0.6), leave: i === 0 ? vh * 0.12 : Math.max(top - vh * 0.2, bottom - vh * (narrow ? 0.5 : 0.62)) };
       });
       for (let i = 1; i < marks.length; i++) marks[i].hold = Math.max(marks[i].hold, marks[i - 1].leave + 40);
+      widths.clear();
       const next = `${box.clientWidth}x${vh}`;
       if (world && next !== size) { size = next; world.resize(box.clientWidth, vh, devicePixelRatio); }
     };
@@ -53,7 +55,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
         const id = pin.dataset.pin as SpotId, p = w.flying ? null : w.project(id);
         const on = !!p && p.x > clear.left && p.x < box.clientWidth - 8 && p.y > (wide ? 84 : 146) && p.y < clear.bottom;
         pin.classList.toggle("on", on); pin.tabIndex = -1;
-        if (p) { const room = (pin.firstElementChild as HTMLElement).offsetWidth + 24, side = (SPOTS[id] as { side?: string }).side; pin.className = `${on ? "on" : ""} ${p.x > box.clientWidth - room ? "left" : p.x < clear.left + room ? "right" : side}`; }
+        if (p) { const room = (widths.get(id) ?? widths.set(id, (pin.firstElementChild as HTMLElement).offsetWidth + 24).get(id)!), side = (SPOTS[id] as { side?: string }).side; pin.className = `${on ? "on" : ""} ${p.x > box.clientWidth - room ? "left" : p.x < clear.left + room ? "right" : side}`; }
         if (p) pin.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
       }
       map.current!.classList.toggle("on", !overview);
@@ -62,14 +64,14 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       if (!world) return;
-      const dt = Math.min(0.1, (now - last) / 1000), goal = progress(), quiet = calm.matches || paused.current; last = now;
+      const previous = last, dt = Math.min(0.1, (now - last) / 1000), goal = progress(), quiet = calm.matches || paused.current; last = now;
       const before = at;
       at = at < 0 ? goal : calm.matches ? Math.round(goal / 2 - 0.2) * 2 + 0.5 : Math.abs(goal - at) < 0.0004 ? goal : at + (goal - at) * (1 - Math.exp(-dt * 6));
       if (quiet && at === before && !world.flying && scrollY === seen) return;
       seen = scrollY; // nothing moves, nothing to draw
       if (!quiet) clock += dt;
       const from = clamp(Math.floor(at / 2), 0, stops.length - 1), part = at - from * 2, t = from === stops.length - 1 ? 0 : clamp(part - 1);
-      if (dt > 0.001 && dt < 0.1) world.measure(dt * 1000); // before drawing: a new size clears the picture
+      if (dt > 0.001 && dt < 0.1) world.measure(now - previous, now); // before drawing: a new size clears the picture
       world.render({ from, t, stay: clamp(part) }, clock, now / 1000, quiet ? undefined : pointer);
       if (!world.flying) main.classList.remove("flying");
       place(from, t);

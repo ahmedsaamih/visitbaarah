@@ -43,6 +43,10 @@ const REEF = from1440([[470, 290], [600, 245], [740, 225], [840, 218], [940, 225
 const REEF_LINE = [...REEF, REEF[0]];
 const PITCH = from1440([[836, 546], [870, 546], [864, 600], [832, 597]]);
 
+const hash = (i, j) => { let h = (i * 374761393 + j * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
+
+
 // 3. Land, water and distance to the shore, on a 1.76 m grid
 const G = 2048, cell = EXTENT / G;
 const nir = new Float32Array(G * G);
@@ -58,12 +62,20 @@ for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = (i + 0.5) * 
   for (let s = 0; s < G * G; s++) if (land[s] && !label[s]) { const id = sizes.length, stack = [s]; let n = 0; label[s] = id; while (stack.length) { const c = stack.pop(); n++; for (const d of [c - 1, c + 1, c - G, c + G]) if (land[d] && !label[d]) { label[d] = id; stack.push(d); } } sizes.push(n); }
   for (let s = 0; s < G * G; s++) if (land[s] && sizes[label[s]] < 1500) land[s] = 0;
 }
+/** Sums over a square window, three times: close to a round blur, and quick. */
+function blur(a, r) { for (let pass = 0; pass < 3; pass++) for (const [s, line] of [[1, G], [G, 1]]) { const out = new Float32Array(a.length); for (let q = 0; q < G; q++) { let sum = 0; const at = (k) => q * line + clamp(k, 0, G - 1) * s; for (let k = -r; k <= r; k++) sum += a[at(k)]; for (let k = 0; k < G; k++) { out[at(k)] = sum / (2 * r + 1); sum += a[at(k + r + 1)] - a[at(k - r)]; } } a = out; } return a; }
 function distance(mask, value) { // exact distance in metres to the nearest cell holding `value`
   const INF = 1e12, d = Float64Array.from(mask, (v) => (v === value ? 0 : INF)), f = new Float64Array(G), v = new Int32Array(G), z = new Float64Array(G + 1);
   const pass = (at) => { let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let q = 1; q < G; q++) { let s; do { const r = v[k]; s = (f[q] + q * q - f[r] - r * r) / (2 * q - 2 * r); } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k + 1] = INF; } k = 0; for (let q = 0; q < G; q++) { while (z[k + 1] < q) k++; d[at(q)] = (q - v[k]) ** 2 + f[v[k]]; } };
   for (let i = 0; i < G; i++) { for (let j = 0; j < G; j++) f[j] = d[j * G + i]; pass((q) => q * G + i); }
   for (let j = 0; j < G; j++) { for (let i = 0; i < G; i++) f[i] = d[j * G + i]; pass((q) => j * G + q); }
   return Float32Array.from(d, (x) => Math.sqrt(x) * cell);
+}
+// The satellite's 10 m steps are smoothed out of the shoreline, then a little natural unevenness is added back
+{
+  const a = distance(land, 1), w = distance(land, 0), field = blur(Float32Array.from(a, (d, i) => clamp(d > 0 ? d : -w[i], -40, 40)), 4);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = (i + 0.5) * cell, z = (j + 0.5) * cell; land[j * G + i] = field[j * G + i] + (noise(x / 13, z / 13) - 0.5) * 2.6 + (noise(x / 5, z / 5) - 0.5) * 1.1 < 0 ? 1 : 0; }
+  for (const p of roads) for (let i = 1; i < p.pts.length; i++) { const [a, b] = p.pts[i - 1], [c, d] = p.pts[i], n = Math.ceil(Math.hypot(c - a, d - b)); for (let k = 0; k <= n; k++) { const x = a + ((c - a) * k) / n, z = b + ((d - b) * k) / n; if (z > 560 || x > 780) for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) land[Math.floor((z + HALF) / cell + v) * G + Math.floor((x + HALF) / cell + u)] = 1; } } // tracks across the lagoons stay dry
 }
 const toLand = distance(land, 1), toWater = distance(land, 0);
 const shore = Float32Array.from(toLand, (d, i) => (d > 0 ? d : -toWater[i])); // positive in water
@@ -85,9 +97,6 @@ const split = (wantLand) => { // 10 m colours of one side, grown over the other
 const landColour = split(true), waterColour = split(false);
 const tone = (v) => 255 * Math.pow(clamp(v / 3300), 0.58);
 const DEEP = [16, 52, 92];
-const hash = (i, j) => { let h = (i * 374761393 + j * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
-
 const fbm = (x, z) => noise(x, z) * 0.5 + noise(x * 2.1 + 17, z * 2.1 + 5) * 0.3 + noise(x * 4.3 + 3, z * 4.3 + 29) * 0.2;
 const LAGOON = [[-300, -425], [-200, -500], [-50, -500], [175, -475], [240, -350], [235, -100], [180, 40], [125, 110], [-50, 270], [-175, 290], [-300, 125], [-350, -50], [-355, -150], [-500, -300], [-525, -375]];
 const LAGOON_LINE = [...LAGOON, LAGOON[0]];
@@ -125,13 +134,14 @@ for (const { pts } of roads) for (let i = 1; i < pts.length; i++) {
 const trees = []; // x, z, size, kind (0 broadleaf, 1 mangrove, 2 palm), colour
 for (let z = -1400; z < 1400; z += 8.6) for (let x = -1400; x < 1400; x += 8.6) for (let again = 0; again < (inside([x, z], VILLAGE) ? 2 : 1); again++) {
   const px = x + (rand() - 0.5) * 8, pz = z + (rand() - 0.5) * 8, s = shoreAt(px, pz);
-  if (s > -5) continue;
+  const bank = at(toInland, px, pz) < 16; // mangroves lean out over the lagoon edge
+  if (s > (bank ? 1.2 : -5)) continue;
   const g = greenness(px, pz), wet = at(toInland, px, pz), open = at(toSea, px, pz), town = inside([px, pz], VILLAGE);
   const lived = town || nearHouse(px, pz, 24);
-  if (inside([px, pz], PITCH) || g < (lived ? 0.3 : 0.62) || rand() > step(lived ? 0.22 : 0.5, lived ? 0.5 : 0.8, g) || roadNear([px, pz], 50) < (lived ? 3.6 : 5.5) || (lived && hits(px, pz, 0.9))) continue;
+  if (inside([px, pz], PITCH) || g < (lived ? 0.3 : bank ? 0.3 : 0.62) || rand() > step(lived || bank ? 0.22 : 0.5, lived || bank ? 0.5 : 0.8, g) || roadNear([px, pz], 50) < (lived ? 3.6 : 5.5) || (lived && hits(px, pz, 0.9))) continue;
   // Coconut palms stand in groves, as in the aerial photos: behind the harbour beach, along the shore and the lagoons, and in clumps inland
   const clump = step(0.5, 0.62, fbm(px / 95 + 7, pz / 95 + 3)), harbourGrove = open < 130 && px > -260 && px < 330 && pz > -60 && pz < 520;
-  const palms = lived ? 0.42 : harbourGrove ? 0.82 : wet < 26 ? 0.18 + clump * 0.4 : wet < 90 ? 0.22 + clump * 0.6 : open < 75 ? 0.45 + clump * 0.45 : 0.05 + clump * 0.62;
+  const palms = lived ? 0.42 : harbourGrove ? 0.82 : wet < 16 ? 0.05 : wet < 30 ? 0.18 + clump * 0.4 : wet < 90 ? 0.22 + clump * 0.6 : open < 75 ? 0.45 + clump * 0.45 : 0.05 + clump * 0.62;
   const kind = rand() < palms ? 2 : wet < 42 && !lived ? 1 : 0;
   const c = lived ? [82, 106, 60] : ["r", "g", "b"].map((k) => tone(read(landColour[k], px, pz))), v = 0.88 + rand() * 0.3;
   trees.push({ x: px, z: pz, kind, size: kind === 1 ? 0.7 + rand() * 0.4 : kind === 2 ? (lived ? 0.8 + rand() * 0.4 : 1.05 + rand() * 0.5) : lived ? 0.5 + rand() * 0.42 : 0.8 + rand() * 0.55, c: [c[0] * v * 0.95 + rand() * 12, c[1] * v * 1.12 + 6, c[2] * v * 0.8] });
@@ -176,11 +186,13 @@ for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
   if (wet < 1) {
     let c = ["r", "g", "b"].map((q) => tone(read(landColour[q], x, z)));
     const g = greenness(x, z), leafy = step(0.45, 0.75, g), m = 1 + (n1 - 0.5) * (0.06 + leafy * 0.34) + (n2 - 0.5) * (0.05 + leafy * 0.26);
-    const beach = step(-9, -2, s) * (1 - step(20, 60, at(toSea, x, z))) * 0.75, sand = [232, 220, 192], road = roadPaint[k] * (0.72 + n2 * 0.2);
+    const beach = step(-9, -2, s) * (1 - step(20, 60, at(toSea, x, z))) * 0.75, sand = [210, 197, 168], road = roadPaint[k] * (0.72 + n2 * 0.2);
     c = c.map((v, q) => v * m * [1.0, 1.02, 0.94][q]).map((v, q) => v * (1 - beach) + sand[q] * beach).map((v, q) => v * (1 - road) + [206, 198, 182][q] * road);
     const yard = yardAt(x, z);
     if (yard > 0.01) { const k = (1 - road) * 0.62 * step(0, 1, yard + (n2 - 0.5) * 0.35), soil = [168 + n3 * 26, 160 + n3 * 24, 128 + n3 * 20]; c = c.map((v, q) => v * (1 - k) + soil[q] * (0.9 + n2 * 0.2) * k); }
     if (x > 150 && x < 340 && z > -350 && z < -10) { const k = 1 - step(1.7, 2.2, toLine([x, z], shorePath)); c = c.map((v, q) => v * (1 - k) + [186, 182, 172][q] * (0.96 + n1 * 0.08) * k); }
+    c = c.map((v, q) => (v > 172 ? 172 + (v - 172) * 0.42 : v) * [1, 0.98, 0.92][q]); // sand: warm and soft, not white
+    const mud = step(9, 1, at(toInland, x, z)) * (0.55 + n2 * 0.4); c = c.map((v, q) => v * (1 - mud) + [92, 86, 64][q] * (0.85 + n1 * 0.3) * mud); // wet, dark margin of the lagoons
     if (inside([x, z], PITCH)) c = [188, 170, 128].map((v, q) => v * (1 + (n2 - 0.5) * 0.12) + (Math.floor(x / 9) % 2 ? 4 : 0) - q);
     for (let q = 0; q < 3; q++) out[q] += c[q] * (1 - shade[k]) * (1 - wet);
   }
@@ -190,9 +202,10 @@ const image = sharp(ground, { raw: { width: P, height: P, channels: 3 } });
 await image.clone().webp({ quality: 80, effort: 5 }).toFile(`${OUT}/ground-4k.webp`);
 await image.clone().resize(2048).webp({ quality: 80, effort: 5 }).toFile(`${OUT}/ground-2k.webp`);
 
-// Shore map: red is the distance to the shoreline (128 = shore, 2 per metre), green marks still inland water
+// Shore map: red is the distance to the shoreline (128 = shore, 2 per metre), green marks whatever lies nearer to a still lagoon than to the sea,
+// blue is the distance to the outer reef edge (128 = edge, 1 per metre, smaller inside)
 const M = 1024, mask = Buffer.alloc(M * M * 3);
-for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = ((i + 0.5) * EXTENT) / M - HALF, z = ((j + 0.5) * EXTENT) / M - HALF, k = (j * M + i) * 3; mask[k] = clamp(128 + smoothShore(x, z) * 2, 0, 255); mask[k + 1] = 255 * (1 - step(0, 12, at(toInland, x, z))); }
+for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = ((i + 0.5) * EXTENT) / M - HALF, z = ((j + 0.5) * EXTENT) / M - HALF, k = (j * M + i) * 3; mask[k] = clamp(128 + smoothShore(x, z) * 2, 0, 255); mask[k + 1] = 255 * step(-5, 5, at(toSea, x, z) - at(toInland, x, z)); mask[k + 2] = clamp(128 + (inside([x, z], REEF) ? -1 : 1) * toLine([x, z], REEF_LINE), 0, 255); }
 await sharp(mask, { raw: { width: M, height: M, channels: 3 } }).png({ compressionLevel: 9 }).toFile(`${OUT}/shore.png`);
 
 // Placements: houses, trees, then walls (12, 10 and 8 bytes each)

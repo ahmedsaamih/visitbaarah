@@ -23,14 +23,14 @@ export const VILLAGE: [number, number][] = [[413, -557], [638, -500], [708, -450
 
 export const SPOTS = {
   sky: { label: "Baarah", pin: [0, 0], look: [-60, 0, 40], turn: -14, tilt: 47, far: 3500, phone: 1.75 },
-  harbour: { label: "The harbour", side: "left", pin: [98, -70], look: [40, 0, -70], turn: -128, tilt: 21, far: 560, phone: 1.25, rings: [[[-300, -425], [-200, -500], [-50, -500], [175, -475], [230, -350], [212, -100], [125, 100], [-50, 250], [-175, 270], [-300, 125], [-350, -50], [-355, -150], [-500, -300], [-525, -375]]] },
-  village: { label: "The village", side: "right", pin: [420, -120], look: [390, 0, -90], turn: 28, tilt: 31, far: 520, phone: 1.2, rings: [VILLAGE] },
-  bay: { label: "The hidden lagoon", side: "left", pin: [-655, 205], look: [-722, 7, 150], turn: 62, tilt: 13, far: 120, phone: 1.25, rings: [[[-775, 50], [-700, 50], [-625, 200], [-475, 225], [-400, 400], [-600, 375], [-750, 325], [-812, 200]]], unconfirmed: true },
-  mangroves: { label: "The mangrove lagoons", side: "right", pin: [-300, 965], look: [-300, 0, 950], turn: 236, tilt: 24, far: 360, phone: 1.25, rings: [lagoonSouthWest, lagoonSouth] },
-  wetland: { label: "The protected wetland", side: "right", pin: [1020, -330], look: [1000, 0, -300], turn: 14, tilt: 24, far: 430, phone: 1.25, rings: [lagoonEast] },
-  reef: { label: "Baarah Corner", side: "left", pin: [-1440, -560], look: [-1440, -11, -560], turn: -84, tilt: 3, far: 25, phone: 1.1, unconfirmed: true },
-  pitch: { label: "The village at Eid", pin: [328, -370], look: [328, 3, -366], turn: 24, tilt: 17, far: 170, phone: 1.25, dusk: 1 },
-  beach: { label: "The north beach", pin: [-190, -600], look: [-160, 0, -600], turn: 84, tilt: 13, far: 300, phone: 1.2, dusk: 0.85, rings: [[[-237, -650], [-75, -750], [-62, -550], [-200, -512]]] },
+  harbour: { label: "The harbour", side: "left", pin: [98, -70], look: [40, 0, -70], turn: -128, tilt: 25, far: 784, phone: 1.25, rings: [[[-300, -425], [-200, -500], [-50, -500], [175, -475], [230, -350], [212, -100], [125, 100], [-50, 250], [-175, 270], [-300, 125], [-350, -50], [-355, -150], [-500, -300], [-525, -375]]] },
+  village: { label: "The village", side: "right", pin: [420, -120], look: [390, 0, -90], turn: 28, tilt: 35, far: 728, phone: 1.2, rings: [VILLAGE] },
+  bay: { label: "The hidden lagoon", side: "left", pin: [-655, 205], look: [-722, 7, 150], turn: 62, tilt: 17, far: 168, phone: 1.25, rings: [[[-775, 50], [-700, 50], [-625, 200], [-475, 225], [-400, 400], [-600, 375], [-750, 325], [-812, 200]]], unconfirmed: true },
+  mangroves: { label: "The mangrove lagoons", side: "right", pin: [-300, 965], look: [-300, 0, 950], turn: 236, tilt: 28, far: 504, phone: 1.25, rings: [lagoonSouthWest, lagoonSouth] },
+  wetland: { label: "The protected wetland", side: "right", pin: [1020, -330], look: [1000, 0, -300], turn: 14, tilt: 28, far: 602, phone: 1.25, rings: [lagoonEast] },
+  reef: { label: "Baarah Corner", side: "left", pin: [-1440, -560], look: [-1440, -11, -560], turn: -84, tilt: 3, far: 28, phone: 1.1, unconfirmed: true },
+  pitch: { label: "The village at Eid", pin: [328, -370], look: [328, 3, -366], turn: 24, tilt: 21, far: 238, phone: 1.25, dusk: 1 },
+  beach: { label: "The north beach", pin: [-190, -600], look: [-160, 0, -600], turn: 84, tilt: 17, far: 420, phone: 1.2, dusk: 0.85, rings: [[[-237, -650], [-75, -750], [-62, -550], [-200, -512]]] },
   leaving: { label: "Baarah", pin: [0, 0], look: [-60, 0, 40], turn: -374, tilt: 44, far: 3700, phone: 1.75 },
 } satisfies Record<string, Spot>;
 

@@ -2,6 +2,8 @@
 export const COMMON = /* glsl */ `
 uniform float uTime, uDusk, uUnder, uNear;
 uniform vec3 uSun;
+uniform sampler2D uNoise;
+const vec2 WIND = vec2(.83, .56);
 vec3 sky(vec3 d) {
   float h = clamp(d.y, 0., 1.), glow = max(dot(normalize(d), uSun), 0.);
   vec3 day = mix(vec3(.76,.89,.95), vec3(.20,.49,.80), pow(h, .52)) + vec3(1.,.93,.75) * (pow(glow, 260.) * .7 + pow(glow, 14.) * .10);
@@ -25,6 +27,10 @@ vec3 atmos(vec3 c, vec3 p) {
   return mix(c, sky(normalize(vec3(v.x, max(v.y, 0.) + .02 * d, v.z))), f);
 }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+/** Same kind of noise read from a small picture: much cheaper, for shading. */
+float cloud(vec2 p) { vec2 i = floor(p), f = fract(p); return texture2D(uNoise, (i + f * f * (3. - 2. * f) + .5) / 256.).r; }
+/** Gusts travelling with the wind; trees, water and leaves all read this. */
+float gust(vec2 p) { return cloud((p - WIND * uTime * 11.) / 74.) * .65 + cloud((p - WIND * uTime * 15.) / 27.) * .35; }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
 `;
 
@@ -43,14 +49,16 @@ varying vec3 vP;
 vec2 spin(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
 /** The ripple picture laid twice, turned and at unrelated sizes, mixed by noise that never repeats. */
 vec2 waves(vec2 p, float size, vec2 run) {
-  vec2 bend = vec2(noise(p / (size * 2.3)), noise(p / (size * 2.3) + 37.)) - .5;
+  vec2 bend = vec2(cloud(p / (size * 2.3)), cloud(p / (size * 2.3) + 37.)) - .5;
   vec2 a = texture2D(uRipple, p / size + bend * .5 + run).xy - .5;
-  vec2 b = spin(texture2D(uRipple, spin(p, 1.13) / (size * 1.618) - bend * .4 + run.yx * 1.3).xy - .5, -1.13);
-  return mix(a, b * 1.15, smoothstep(.25, .75, noise(p / (size * 1.37) + 11.)));
+  vec2 b = spin(texture2D(uRipple, spin(p, 1.13) / (size * 1.618) - bend * .4 + spin(run, 1.13) * .8).xy - .5, -1.13);
+  return mix(a, b * 1.15, smoothstep(.25, .75, cloud(p / (size * 1.37) + 11.)));
 }
 vec2 ripple(vec2 p, float d) {
-  float gust = noise(p / 83. + uTime * .006) * .6 + noise(p / 211. + 5.) * .4, wind = .45 + 1.1 * gust; // calm and ruffled patches
-  return (waves(p, 9., uTime * vec2(.021, .013)) * exp(-d / 220.) + waves(p, 31., -uTime * vec2(.009, .012)) * .9 * exp(-d / 650.) + waves(p, 107., uTime * vec2(-.004, .005)) * .5 * exp(-d / 1500.) + waves(p, 263., uTime * vec2(.002, -.003)) * .34 * exp(-d / 2200.)) * wind;
+  vec2 r = waves(p, 107., -WIND * uTime * .012) * .5 * exp(-d / 1500.) + waves(p, 263., -WIND * uTime * .006) * .34 * exp(-d / 2200.);
+  if (d < 1900.) r += waves(p, 31., -WIND * uTime * .034) * .9 * exp(-d / 650.);
+  if (d < 650.) r += waves(p, 9., -WIND * uTime * .075) * exp(-d / 220.);
+  return r * (.40 + 1.15 * (gust(p) * .55 + cloud(p / 211. + 5.) * .45)); // calm and ruffled patches
 }
 /**
  * Waves on the beach. "phase" counts waves reaching this spot; it drifts along the coast by noise, so neighbouring
@@ -58,13 +66,14 @@ vec2 ripple(vec2 p, float d) {
  */
 vec3 surf(vec3 c, vec3 sand, vec2 p, float shore, float d, float open) {
   float calm = smoothstep(560., 380., length((p - vec2(-60., -110.)) * vec2(1., .95))); // the harbour lagoon is sheltered
-  float power = mix(mix(1., .55, smoothstep(-700., -1000., p.x)), .26, calm) * open;
-  float period = mix(7.4, 5.2, calm), gap = mix(17., 8., calm);
-  float phase = uTime / period + noise(p / 88.) * 2.6 + noise(p / 31. + 7.) * .7 + noise(p / 240. + 19.) * 3.;
+  float power = mix(mix(1., .38, smoothstep(-150., -800., p.x)), .22, calm) * open; // so is the west, behind its wide reef flat
+  float period = mix(7.8, 4.6, calm), arrive = uTime / period + noise(p / 88.) * 2.6 + noise(p / 31. + 7.) * .7 + noise(p / 240. + 19.) * 3.;
+  // Waves travel at the speed the depth allows, sqrt(g h), so they slow down and bunch up toward the beach
+  float slope = mix(.05, .03, calm), run = 2. / (3.13 * slope) * (sqrt(slope * max(shore, 0.) + .16) - .4), phase = arrive;
   vec3 white = mix(vec3(.95,.97,.96), vec3(.72,.60,.63), uDusk);
-  float lace = noise(p * .9 + uTime * .12) * .55 + noise(p * 2.7 - uTime * .1) * .45, soft = smoothstep(1500., 500., d);
+  float lace = cloud(p * .9 + uTime * .12) * .55 + cloud(p * 2.7 - uTime * .1) * .45, soft = smoothstep(1500., 500., d);
   // Rolling in: a bright leading edge with foam trailing behind it, starting where the water gets shallow
-  float u = shore / gap + phase, k = floor(u), f = fract(u);
+  float u = run / period + phase, k = floor(u), f = fract(u);
   float size = smoothstep(.22, .66, noise(p / 47. + k * 13.7)) * (.55 + .45 * hash(vec2(k, 3.)));
   float reach = (9. + 25. * size) * mix(.4, 1., power), roll = smoothstep(reach, reach * .45, shore) * step(0., shore) * size;
   float edge = smoothstep(0., .05, f) * exp(-f * 6.), trail = exp(-f * 2.1) * smoothstep(.34, .62, lace);
@@ -72,7 +81,8 @@ vec3 surf(vec3 c, vec3 sand, vec2 p, float shore, float d, float open) {
   c = mix(c, white, clamp((edge * 1.1 + trail * .7) * roll * power * 1.5, 0., .92) * mix(.55, 1., soft));
   // Washing up the sand and sliding back
   float n = floor(phase), g = fract(phase), swell = (.35 + .65 * smoothstep(.2, .85, noise(p / 47. + n * 13.7))) * (.5 + .5 * hash(vec2(n, 3.)));
-  float up = g < .3 ? 1. - pow(1. - g / .3, 2.) : 1. - pow((g - .3) / .7, 1.6), far = swell * mix(1.4, 6.8, power) * (.8 + .4 * noise(p / 6.)), line = -far * up;
+  float up = g < .3 ? 1. - pow(1. - g / .3, 2.) : 1. - pow((g - .3) / .7, 2.), // thrown up, slowed by gravity, then sliding back faster and faster
+     far = swell * mix(1.4, 6.8, power) * (.8 + .4 * cloud(p / 6.)), line = -far * up;
   float damp = smoothstep(-far * (g < .3 ? up : 1. - (g - .3) * .5) - 1.2, -far * .55, shore) * step(shore, .8);
   c = mix(c, sand * vec3(.70,.70,.68), damp * .55 * smoothstep(.02, .2, power));
   float sheet = smoothstep(line - .5, line + .5, shore) * smoothstep(1.5, -.5, shore);
@@ -80,33 +90,52 @@ vec3 surf(vec3 c, vec3 sand, vec2 p, float shore, float d, float open) {
   c = mix(c, white, smoothstep(1.1, .1, abs(shore - line - .5)) * (.45 + .5 * lace) * (1. - g * .75) * smoothstep(.02, .3, power));
   return c;
 }
+/** Swell breaking along the outer reef, where the sea floor rises suddenly. */
+vec3 breakers(vec3 c, vec2 p, float edge, float shore, float d) {
+  float out01 = edge + 62., run = 2. / (3.13 * .09) * (sqrt(.09 * max(out01, 0.) + .8) - .894), u = run / 8.6 + uTime / 8.6 + noise(p / 130.) * 3. + noise(p / 47.) * .8, k = floor(u), f = fract(u);
+  float size = smoothstep(.28, .66, noise(p / 90. + k * 9.1)) * smoothstep(-4., 6., out01) * smoothstep(46., 14., out01) * smoothstep(44., 60., shore);
+  float lace = cloud(p * .5) * .6 + cloud(p * 1.6 + uTime * .1) * .4;
+  return mix(c, mix(vec3(.94,.97,.96), vec3(.70,.60,.64), uDusk), clamp((smoothstep(0., .06, f) * exp(-f * 7.) + exp(-f * 2.4) * smoothstep(.42, .7, lace) * .6) * size, 0., .85) * smoothstep(5200., 900., d));
+}
 void main() {
   vec3 v = vP - cameraPosition; float d = length(v); v /= d;
   vec2 uv = vec2(vP.x, -vP.z) / 3600. + .5;
   bool on = max(abs(uv.x - .5), abs(uv.y - .5)) < .499;
   vec3 c = on ? texture2D(uGround, uv).rgb : vec3(.0627, .2039, .3608);
-  vec4 m = on ? texture2D(uShore, uv) : vec4(1., 0., 0., 1.);
+  vec4 m = on ? texture2D(uShore, uv) : vec4(1., 0., 1., 1.);
   float shore = (m.r * 255. - 128.) * .5, water = smoothstep(-.7, .7, shore), still = m.g;
-  vec3 land = c * mix(light(vec3(0., 1., 0.)) * .92, vec3(1.), .12);
-  float green = smoothstep(.0, .12, c.g - c.r), g1 = noise(vP.xz * 1.1) - .5, g2 = noise(vP.xz * 3.7 + 9.) - .5, g3 = noise(vP.xz * 11.) - .5;
-  land *= 1. + (noise(vP.xz * .35) - .5) * .16 * exp(-d / 900.) + g1 * (.20 + .22 * green) * exp(-d / 520.) + g2 * (.20 + .16 * green) * exp(-d / 260.) + g3 * .22 * exp(-d / 90.);
-  vec2 r = ripple(vP.xz, d) * mix(1., .28, still);
-  vec3 n = normalize(vec3(r.x * .55, 1., r.y * .55));
-  float fres = .02 + .47 * pow(1. - max(dot(n, -v), 0.), 5.);
-  vec3 R = reflect(v, n); R.y = abs(R.y) + .01;
-  float sh = 1. - smoothstep(0., 26., shore);
-  vec3 body = c * mix(vec3(1.), vec3(.30,.30,.46), uDusk) * (1. + (r.x + r.y) * .32);
-  body = mix(body, body * vec3(1.10,1.12,1.08), sh * (1. - still)); // clear shallows
-  float web = pow(1. - abs(texture2D(uRipple, vP.xz / 15. + uTime * .017).x + texture2D(uRipple, vP.zx / 19. - uTime * .014).y - 1.), 14.);
-  body += web * .10 * exp(-d / 320.) * smoothstep(.42, .75, c.g) * (1. - uDusk);
-  vec3 wet = mix(body, sky(R), fres);
-  float far = exp(-d / 420.), glint = pow(max(dot(R, uSun), 0.), mix(70., 420., far)) * mix(.13, .72, far) + pow(max(dot(R, uSun), 0.), 30.) * .05;
-  wet += mix(vec3(1.,.96,.86), vec3(1.,.55,.26), uDusk) * glint * .75 / (1. + glint * 1.5); // sparkles, never plain white
+  bool beach = shore > -9. && shore < 48. && still < .5;
+  vec3 land = c, wet = c;
+  if (water < 1. || beach) {
+    land = c * mix(light(vec3(0., 1., 0.)) * .92, vec3(1.), .12);
+    if (d < 2200.) {
+      float green = smoothstep(.0, .12, c.g - c.r), g1 = cloud(vP.xz * 1.1) - .5, g2 = cloud(vP.xz * 3.7 + 9.) - .5, g3 = cloud(vP.xz * 11.) - .5;
+      land *= 1. + (cloud(vP.xz * .35) - .5) * .16 * exp(-d / 900.) + g1 * (.20 + .22 * green) * exp(-d / 520.) + g2 * (.20 + .16 * green) * exp(-d / 260.) + g3 * .22 * exp(-d / 90.);
+    }
+  }
+  if (water > 0.) {
+    vec2 r = ripple(vP.xz, d) * mix(1., .10, still);
+    vec3 n = normalize(vec3(r.x * .55, 1., r.y * .55));
+    float fres = .02 + mix(.47, .62, still) * pow(1. - max(dot(n, -v), 0.), 5.);
+    vec3 R = reflect(v, n); R.y = abs(R.y) + .01;
+    float sh = 1. - smoothstep(0., 26., shore);
+    vec3 body = c * mix(vec3(1.), vec3(.30,.30,.46), uDusk) * (1. + (r.x + r.y) * .32);
+    body = mix(body, body * vec3(1.10,1.12,1.08), sh * (1. - still)); // clear shallows
+    if (d < 1100. && still < .5) {
+      float web = pow(1. - abs(texture2D(uRipple, vP.xz / 15. + uTime * .017).x + texture2D(uRipple, vP.zx / 19. - uTime * .014).y - 1.), 14.);
+      body += web * .10 * exp(-d / 320.) * smoothstep(.42, .75, c.g) * (1. - uDusk);
+    }
+    wet = mix(body, sky(R), fres);
+    float far = exp(-d / 420.), glint = pow(max(dot(R, uSun), 0.), mix(70., 420., far)) * mix(.13, .72, far) + pow(max(dot(R, uSun), 0.), 30.) * .05;
+    wet += mix(vec3(1.,.96,.86), vec3(1.,.55,.26), uDusk) * glint * .75 / (1. + glint * 1.5); // sparkles, never plain white
+    float edge = m.b * 255. - 128.;
+    if (edge > -70. && edge < 0. && shore > 45.) wet = breakers(wet, vP.xz, edge, shore, d);
+  }
   vec3 c1 = mix(land, wet, water);
-  if (shore > -9. && shore < 42. && still < .98) {
+  if (beach) {
     vec2 o = vec2(.0009, .0004); // the shore map has coarse steps: average a few readings for a smooth wave edge
     float even = (texture2D(uShore, uv + o).r + texture2D(uShore, uv - o).r + texture2D(uShore, uv + o.yx * vec2(-1., 1.)).r + texture2D(uShore, uv + o.yx * vec2(1., -1.)).r + m.r) * .2;
-    c1 = surf(c1, land, vP.xz, (even * 255. - 128.) * .5, d, 1. - still);
+    c1 = surf(c1, land, vP.xz, (even * 255. - 128.) * .5, d, 1. - smoothstep(.0, .5, still));
   }
   gl_FragColor = vec4(atmos(c1, vP), 1.);
 }`;
@@ -119,11 +148,19 @@ varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH;
 void main() {
   vec3 root = instanceMatrix[3].xyz; vK = aLeaf; vU = uv; vC = instanceColor; vH = clamp(position.y / 8., 0., 1.);
   vec4 w = instanceMatrix * vec4(position, 1.);
-  float sway = position.y * .03, soft = aLeaf < 1.5 ? 1. : 0.;
-  w.xz += sway * vec2(sin(uTime * .9 + root.x * .05), cos(uTime * .7 + root.z * .05));
-  w.xyz += soft * .07 * sin(uTime * 2.3 + w.xzy * 1.7);
+  bool shown = isNear(root) == (LIGHT < 1);
+  if (!shown) { gl_Position = vec4(2., 2., 2., 1.); return; }
+#if LIGHT < 1
+  // Stiff trunk, bending crown: the lean grows with height. Fronds and leaves give way more than wood
+  float g = gust(root.xz), high = max(position.y, 0.) / 8., own = hash(root.xz * .31) * 6.28, frond = step(.5, aLeaf) * step(aLeaf, 1.5);
+  float lean = (.10 + .75 * g * g) * pow(high, 1.8) * (1. + frond * .5), rock = sin(uTime * (1.5 - .35 * high) + own) * (.03 + .17 * g) * pow(high, 1.8);
+  w.xz += WIND * (lean + rock) + vec2(-WIND.y, WIND.x) * rock * .4;
+  if (aLeaf < 1.5) w.xyz += (.02 + .10 * g) * (1. + frond) * sin(uTime * (3.1 + own * .2) + w.zxy * 1.9);
+#else
+  w.xz += WIND * (.12 + .10 * sin(uTime * 1.2 - dot(root.xz, WIND) * .05)) * position.y * .06; // far away a gentle lean is enough
+#endif
   vP = w.xyz; vN = normalize(mat3(instanceMatrix) * normal);
-  gl_Position = isNear(root) != (LIGHT < 1) ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * w;
+  gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 export const LEAF_FS = /* glsl */ `
 ${COMMON}
@@ -164,14 +201,14 @@ void main() {
   float d = length(vP - cameraPosition), near = exp(-d / 420.);
   vec3 c; vec3 lamp = vec3(0.);
   if (vRoof > .5) { // corrugated sheets, laid side by side, some older and rustier than others
-    float sheet = hash(vec2(floor(vW.x / 2.1), floor(vId * 97.))), age = noise(vP.xz * .55 + vId * 30.);
+    float sheet = hash(vec2(floor(vW.x / 2.1), floor(vId * 97.))), age = cloud(vP.xz * .55 + vId * 30.);
     c = vC * (.90 + .2 * sheet);
     c = mix(c, vec3(.47,.31,.23), smoothstep(.58, .86, age * .7 + sheet * .38) * .62 * step(c.b, c.r + .06));
     float px = fwidth(vW.x), ridge = 1. - smoothstep(.12, .42, px), lap = 1. - smoothstep(.0, .09 + px, abs(fract(vW.x / 2.1 + .5) - .5) * 2.1);
-    c *= 1. + sin(vW.x * 9.5) * .13 * ridge + (noise(vP.xz * 2.6) - .5) * .16 * near - lap * .20 * (1. - smoothstep(.3, .9, px));
+    c *= 1. + sin(vW.x * 9.5) * .13 * ridge + (cloud(vP.xz * 2.6) - .5) * .16 * near - lap * .20 * (1. - smoothstep(.3, .9, px));
   } else {
     c = mix(vec3(.80,.78,.72), mix(vec3(.62,.72,.70), vec3(.80,.72,.60), step(.5, vId)), step(.45, vId) * .7);
-    float n1 = noise(vW * 1.3 + vId * 40.) * .6 + noise(vW * 4.6 + vId * 9.) * .4; c *= .78 + .36 * n1;
+    float n1 = cloud(vW * 1.3 + vId * 40.) * .6 + cloud(vW * 4.6 + vId * 9.) * .4; c *= .78 + .36 * n1;
     vec2 g = vec2(fract(vW.x / 3.4), vW.y);
     float win = step(.34, g.x) * step(g.x, .64) * step(1., g.y) * step(g.y, 2.), on = step(.45, hash(floor(vec2(vW.x / 3.4 + .001, 1.)) + floor(vId * 91.)));
     c = mix(c, vec3(.20,.25,.26), win * .8); lamp = vec3(1.,.72,.34) * win * on * uDusk * .9;
@@ -232,7 +269,7 @@ void main() {
   vec3 d = normalize(vD);
   if (uUnder > .5) { gl_FragColor = vec4(blue(d), 1.); return; }
   vec3 c = sky(vec3(d.x, d.y + .02, d.z));
-  vec2 q = d.xz / (max(d.y, 0.) + .12) * 1.6; float w = noise(q + uTime * .004) * .55 + noise(q * 2.3) * .3 + noise(q * 5.) * .15;
+  vec2 q = d.xz / (max(d.y, 0.) + .12) * 1.6; float w = cloud(q + uTime * .004) * .55 + cloud(q * 2.3) * .3 + cloud(q * 5.) * .15;
   c = mix(c, mix(vec3(1.), vec3(1.,.66,.50), uDusk), smoothstep(.52, .86, w) * .5 * smoothstep(.0, .16, d.y));
   gl_FragColor = vec4(c, 1.);
 }`;
@@ -252,7 +289,7 @@ void main() { vU = uv * 2. - 1.; vS = instanceMatrix[3].x; vec4 c = viewMatrix *
 export const CLOUD_FS = /* glsl */ `${COMMON}
 uniform float uCloud; varying vec2 vU; varying float vS, vFar;
 void main() {
-  float r = length(vU), n = noise(vU * 2.2 + vS) * .55 + noise(vU * 5. + vS * 2.) * .3 + noise(vU * 11. + vS) * .15;
+  float r = length(vU), n = cloud(vU * 2.2 + vS) * .55 + cloud(vU * 5. + vS * 2.) * .3 + cloud(vU * 11. + vS) * .15;
   float a = smoothstep(.95, .05, r + (.5 - n) * .95) * smoothstep(1., .7, r) * .85 * uCloud * smoothstep(60., 700., vFar);
   gl_FragColor = vec4(mix(vec3(1.), vec3(.95,.66,.55), uDusk) * (.9 + .1 * vU.y), a);
 }`;

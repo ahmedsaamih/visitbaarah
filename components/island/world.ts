@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
+  AdditiveBlending, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
   Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector3, WebGLRenderer, InstancedBufferGeometry,
   type Texture,
 } from "three";
@@ -12,8 +12,10 @@ const RAD = Math.PI / 180;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const CELL = 60, cell = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
-/** Gentle at both ends without rushing the middle. */
-const smooth = (t: number) => t * 0.35 + t * t * (3 - 2 * t) * 0.65;
+/** Leaves gently and arrives more gently still. */
+const smooth = (t: number) => { const s = 1 - (1 - t) ** 1.35; return s * 0.18 + s * s * (3 - 2 * s) * 0.82; };
+/** For clicked flights: quick away, long slow-down. */
+const glide = (t: number) => { const s = 1 - (1 - t) ** 1.5; return s < 0.5 ? 4 * s ** 3 : 1 - (2 - 2 * s) ** 3 / 2; };
 const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
 /** Where the camera is in the story: at stop `from`, or part of the way (`t`) to the next one. `stay` runs 0 to 1 while a stop is being read. */
@@ -24,7 +26,8 @@ const ROUTE: [number, number][] = [[-820, -1620], [-690, -1290], [-600, -1050], 
 const DAY_SUN = new Vector3(0.55, 0.72, -0.42).normalize(), DUSK_SUN = new Vector3(-0.95, 0.13, -0.28).normalize();
 
 type Pose = { look: number[]; turn: number; tilt: number; far: number; dusk: number };
-const TRIP = 2.4; // seconds for a clicked flight
+const TRIP = 3.1; // seconds for a clicked flight
+const LEVELS = [{ trees: 1, sharp: 1 }, { trees: 0.65, sharp: 1 }, { trees: 0.45, sharp: 0.87 }, { trees: 0.35, sharp: 0.75 }, { trees: 0.25, sharp: 0.62 }];
 
 export class World {
   readonly camera = new PerspectiveCamera(38, 1, 1, 60000);
@@ -32,19 +35,21 @@ export class World {
   private scene = new Scene();
   private island = new Group();
   private under = new Group();
-  private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 0 }, uLeaf: { value: null as Texture | null } };
+  private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 0 }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
   private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
-  private boat!: Mesh; private eid = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number }[] = [];
+  private boat!: Mesh; private eid = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: { mesh: Mesh; r: number; y: number; speed: number; phase: number; squash: number }[] = [];
   private rings = new Map<number, ShaderMaterial>();
   private now: Pose | null = null; private trip: { from: Pose; start: number; to: number } | null = null; private drift = { x: 0, y: 0 };
-  private width = 1; private height = 1; private phone = false; private ratio = 1; private sharp = { rest: 1, move: 1, top: 1 }; private frames = 0; private pace = 16; private still = 0; private last = new Vector3();
+  private width = 1; private height = 1; private phone = false; private ratio = 1; private device = 1; private level = 0; private trees = 1; private pace: number[] = []; private before = 0; private useless = 0; private settled = false; private waitUntil = 0; private filled = 0;
 
   constructor(canvas: HTMLCanvasElement, private stops: SpotId[], phone: boolean) {
     this.phone = phone;
     const picture = { alpha: false, antialias: true, powerPreference: "high-performance" } as const; // no see-through pixels: the page must not shine through leaf edges
     this.renderer = new WebGLRenderer({ canvas, context: (canvas.getContext("webgl2", picture) ?? undefined) as WebGLRenderingContext | undefined, ...picture });
-    this.renderer.info.autoReset = true;
+    // Graphics built into the processor start with fewer trees, so there is no slow first second
+    const gl = this.renderer.getContext(), name = gl.getExtension("WEBGL_debug_renderer_info");
+    if (name && /Intel|UHD|Iris|Radeon\(TM\) Graphics|Mali|SwiftShader|llvmpipe/i.test(String(gl.getParameter(name.UNMASKED_RENDERER_WEBGL)))) this.level = 1;
     this.scene.add(this.island, this.under);
   }
 
@@ -53,8 +58,13 @@ export class World {
     const [ground, shore, bin] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); })]);
     ground.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
-    this.shared.uRipple.value = ripples();
+    this.shared.uRipple.value = ripples(); this.shared.uNoise.value = grain();
     this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(); this.addEid(); this.addRings(); this.addReef();
+    // Prepare everything once, hidden parts included, so nothing has to be set up in the middle of a scroll
+    this.camera.position.set(700, 150, 500); this.camera.lookAt(300, 0, 0); this.camera.updateMatrixWorld();
+    await this.renderer.compileAsync(this.scene, this.camera);
+    this.fillGrove(0); this.scene.traverse((o) => { o.userData.cull = o.frustumCulled; o.frustumCulled = false; });
+    this.renderer.render(this.scene, this.camera); this.scene.traverse((o) => { o.frustumCulled = o.userData.cull; });
   }
 
   private material(vertexShader: string, fragmentShader: string, extra: ConstructorParameters<typeof ShaderMaterial>[0] = {}) {
@@ -65,9 +75,10 @@ export class World {
 
   private addSea(ground: Texture, shore: Texture) {
     const dome = new Mesh(new SphereGeometry(1, 32, 24), this.material(glsl.SKY_VS, glsl.SKY_FS, { side: DoubleSide, depthWrite: false }));
-    dome.frustumCulled = false; dome.renderOrder = -10; this.scene.add(dome);
+    dome.frustumCulled = false; dome.renderOrder = 2; // after the land: only the open sky gets drawn
+    this.scene.add(dome);
     const sea = new Mesh(new PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), this.material(glsl.GROUND_VS, glsl.GROUND_FS, { uniforms: { uGround: { value: ground }, uShore: { value: shore } } }));
-    this.island.add(sea);
+    sea.renderOrder = 1; this.island.add(sea);
     const clouds = new InstancedMesh(new PlaneGeometry(2, 2), this.material(glsl.CLOUD_VS, glsl.CLOUD_FS, { transparent: true, depthWrite: false }), 13), r = random(5), m = new Matrix4();
     for (let i = 0; i < 13; i++) { const a = r() * 6.28, far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
     clouds.frustumCulled = false; clouds.renderOrder = 5; this.island.add(clouds);
@@ -105,7 +116,7 @@ export class World {
     }
     // The detailed trees: a fixed number, always handed to whichever trees are closest to the camera
     const room = this.phone ? 150 : 330;
-    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 18 : 24), full, k === PALM ? Math.round(room * 1.7) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); this.leafy.push(mesh); this.island.add(mesh); }
+    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 18 : 24), full, k === PALM ? Math.round(room * 1.7) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
   }
 
   private kindOf(at: number) { const kind = this.groveData.getUint8(at + 4); return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }
@@ -117,12 +128,14 @@ export class World {
   }
 
   /** Picks the trees in front of the camera, nearest first, until the detailed ones are used up. */
-  private fillGrove() {
-    const p = this.camera.position, d = this.camera.getWorldDirection(new Vector3()), turn = Math.atan2(d.x, d.z), last = this.groveAt;
-    const slack = Math.max(5, p.y * 0.07);
-    if (Math.hypot(p.x - last.x, p.z - last.z) < slack && Math.abs(p.y - last.y) < slack && Math.abs(turn - last.turn) < 0.07) return;
+  private fillGrove(now: number) {
+    const p = this.camera.position, d = this.camera.getWorldDirection(new Vector3()), turn = Math.atan2(d.x, d.z), last = this.groveAt, slack = clamp(p.y * 0.1, 8, 40);
+    const moved = Math.hypot(p.x - last.x, p.z - last.z), turned = Math.abs(((turn - last.turn + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (moved < slack && Math.abs(p.y - last.y) < slack && turned < 0.14) return;
+    if (now && now - this.filled < 0.16 && moved < 400) return; // at most six times a second
+    this.filled = now;
     this.groveAt = { x: p.x, z: p.z, y: p.y, turn };
-    const spread = Math.atan(Math.tan((this.camera.fov / 2) * RAD) * this.camera.aspect) * 1.25 + 0.3, l = Math.hypot(d.x, d.z) || 1, near: { at: number; far: number }[] = [], reach = p.y > 700 ? 0 : 560;
+    const spread = Math.atan(Math.tan((this.camera.fov / 2) * RAD) * this.camera.aspect) * 1.25 + 0.42, l = Math.hypot(d.x, d.z) || 1, near: { at: number; far: number }[] = [], reach = p.y > 700 ? 0 : 560;
     for (let i = Math.floor((p.x - reach) / CELL); i <= (p.x + reach) / CELL; i++) for (let j = Math.floor((p.z - reach) / CELL); j <= (p.z + reach) / CELL; j++) {
       const list = reach ? this.grove.get(cell(i * CELL + 1, j * CELL + 1)) : undefined; if (!list) continue;
       const x = (i + 0.5) * CELL - p.x, z = (j + 0.5) * CELL - p.z, far = Math.hypot(x, z);
@@ -134,11 +147,13 @@ export class World {
     let radius = near.length ? Math.min(reach, near[near.length - 1].far) : 0;
     for (const { at, far } of near) {
       const k = this.kindOf(at);
-      if (used[k] >= this.leafy[k].instanceMatrix.count) { radius = far; break; }
+      if (used[k] >= this.leafy[k].instanceMatrix.count * this.trees) { radius = far; break; }
       this.seat(at, m, c); this.leafy[k].setMatrixAt(used[k], m); this.leafy[k].setColorAt(used[k]++, c);
     }
-    this.leafy.forEach((mesh, k) => { mesh.count = used[k]; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor!.needsUpdate = true; });
-    this.shared.uNear.value = Math.max(0.01, radius);
+    this.leafy.forEach((mesh, k) => { mesh.count = used[k];
+      for (const [part, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) { part.clearUpdateRanges(); part.addUpdateRange(0, used[k] * size); part.needsUpdate = true; } // send only what changed
+    });
+    this.shared.uNear.value = Math.max(0.01, radius - slack * 1.5); // room for the camera to move before the next change
   }
 
   private addLamps(list: number[]) {
@@ -150,7 +165,7 @@ export class World {
   }
 
   private addBoats() {
-    const paint = this.solid(), put = (g: BufferGeometry, x: number, z: number, turn: number, size: number, y = 0) => { const mesh = new Mesh(g, paint); mesh.position.set(x, y, z); mesh.rotation.y = turn * RAD; mesh.scale.setScalar(size); this.island.add(mesh); this.afloat.push({ mesh, y, size }); return mesh; };
+    const paint = this.solid(), put = (g: BufferGeometry, x: number, z: number, turn: number, size: number, y = 0) => { const mesh = new Mesh(g, paint); mesh.position.set(x, y, z); mesh.rotation.order = "YXZ"; mesh.rotation.y = turn * RAD; mesh.scale.setScalar(size); this.island.add(mesh); g.computeBoundingBox(); this.afloat.push({ mesh, y, size, long: (g.boundingBox!.max.z - g.boundingBox!.min.z) * size }); return mesh; };
     const blue = make.dhoni([0.16, 0.42, 0.62]), green = make.dhoni([0.12, 0.45, 0.34]), red = make.dhoni([0.74, 0.27, 0.2]);
     put(blue, 139, -108, 14, 1.1); put(green, 92, -40, 200, 1.15); put(red, 118, -152, 70, 1.1); put(green, 40, 60, 140, 1.1); put(blue, 10, -210, 60, 1.05); put(red, 150, -262, 15, 1);
     const white = make.skiff([0.86, 0.88, 0.88]), trim = make.skiff([0.3, 0.52, 0.62]);
@@ -211,31 +226,32 @@ export class World {
   }
 
   resize(width: number, height: number, device: number) {
-    this.width = width; this.height = height; const top = Math.min(device, 2);
-    this.sharp = { rest: top, move: Math.min(top, this.phone ? 1.6 : 1.75), top };
-    this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
-    this.setRatio(this.sharp.rest, true);
+    this.width = width; this.height = height; this.device = Math.min(device, this.phone ? 1.8 : 2);
+    this.camera.aspect = width / height; this.camera.updateProjectionMatrix(); this.applyLevel();
   }
-  private setRatio(ratio: number, force = false) {
-    if (!force && Math.abs(ratio - this.ratio) < 0.02) return;
-    this.ratio = ratio; this.frames = 0; this.pace = 16; this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, false);
+
+  /** Picture quality steps. Trees are thinned out first, sharpness goes last. */
+  private applyLevel() {
+    const { trees, sharp } = LEVELS[this.level], ratio = Math.max(Math.min(1, this.device), this.device * sharp);
+    this.trees = trees; this.groveAt.x = 1e9;
+    this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, false); this.ratio = ratio;
     this.shared.uScale.value = (this.height * ratio) / 2 / Math.tan((this.camera.fov / 2) * RAD);
   }
 
   /**
-   * Call before drawing. A slow device draws a little softer while the camera travels, and every device
-   * goes back to full sharpness as soon as the camera settles on a place.
+   * Call before drawing, with the time since the last frame. A device that can't keep up steps down one level at a time,
+   * mostly in the first seconds, and then stays there: changing quality costs a hitch, so it never goes back and forth.
    */
-  measure(ms: number) {
-    const moved = this.last.distanceTo(this.camera.position) / Math.max(20, this.camera.position.y); this.last.copy(this.camera.position);
-    this.still = moved < 0.0025 ? this.still + ms : 0; this.frames++; this.pace += (Math.min(ms, 120) - this.pace) * 0.08;
-    const resting = this.still > 220, s = this.sharp, floor = Math.min(1, s.top);
-    if (this.frames > 40) {
-      if (resting && this.pace > 48) s.rest = Math.max(Math.min(1.25, s.top), s.rest * 0.85);
-      else if (!resting && this.pace > 23) s.move = Math.max(floor, s.move * 0.86);
-      if (this.pace > 23) this.frames = 0;
-    }
-    this.setRatio(resting ? s.rest : Math.min(s.move, s.rest));
+  measure(ms: number, now: number) {
+    if (this.level === LEVELS.length - 1 || this.settled || ms > 250) return;
+    this.pace.push(ms); if (this.pace.length < 45) return;
+    const typical = [...this.pace].sort((a, b) => a - b)[30]; this.pace = [];
+    if (now < this.waitUntil) return;
+    if (this.before && typical > this.before * 0.93) { // stepping down changed nothing: something else sets the pace, such as battery saving
+      if (++this.useless > 1) { this.level = Math.max(0, this.level - this.useless); this.settled = true; this.applyLevel(); return; }
+    } else this.useless = 0;
+    if (typical < 21) { this.before = 0; return; }
+    this.before = typical; this.level++; this.applyLevel(); this.waitUntil = now + 400;
   }
 
   private pose(stop: number, stay: number) {
@@ -256,7 +272,7 @@ export class World {
   render({ from, t, stay }: Place, time: number, seconds = time, pointer = { x: 0, y: 0 }) {
     const to = Math.min(from + 1, this.stops.length - 1), u = this.shared, done = this.trip ? clamp((seconds - this.trip.start) / TRIP) : 1;
     let view = this.between(this.pose(from, stay), this.pose(to, 0), smooth(t));
-    if (this.trip && done < 1) view = this.between(this.trip.from, view, done < 0.5 ? 4 * done ** 3 : 1 - (2 - 2 * done) ** 3 / 2);
+    if (this.trip && done < 1) view = this.between(this.trip.from, view, glide(done));
     else this.trip = null;
     this.now = view;
     const { far } = view, look = new Vector3(...view.look);
@@ -273,9 +289,9 @@ export class World {
     // Keep the place clear of the text: beside the card on wide screens, above it on phones
     const wide = this.width >= 900;
     this.camera.setViewOffset(this.width, this.height, wide ? -this.width * 0.17 : 0, wide ? 0 : this.height * 0.2, this.width, this.height);
-    if (!under) this.fillGrove();
+    if (!under) this.fillGrove(seconds);
     // From high up the trees are a few pixels each and already painted on the ground, so fewer are drawn
-    const share = 1 - clamp((position.y - 700) / 1300) * 0.55; for (const { mesh, all } of this.stands) mesh.count = Math.ceil(all * share);
+    const share = (1 - clamp((position.y - 180) / 1500) * 0.6) * (0.55 + 0.45 * this.trees); for (const { mesh, all } of this.stands) mesh.count = Math.ceil(all * share);
     for (const [stop, paint] of this.rings) { const on = this.trip ? (stop === this.trip.to ? done * 3 - 2 : 0) : stop === from ? 1 - t * 2.4 : stop === to ? t * 3 - 2 : 0; paint.uniforms.uOn.value = clamp(on); }
     this.moveBoats(from, t, stay, time);
     for (const s of this.swimmers) { const p = s.phase + time * s.speed, d = Math.sign(s.speed); s.mesh.position.set(REEF.x + Math.cos(p) * s.r * s.squash, REEF.y + s.y + Math.sin(p * 2) * 0.5, REEF.z + Math.sin(p) * s.r); s.mesh.rotation.y = Math.atan2(-Math.sin(p) * s.squash * d, Math.cos(p) * d); }
@@ -283,7 +299,13 @@ export class World {
   }
 
   private moveBoats(from: number, t: number, stay: number, time: number) {
-    for (const b of this.afloat) { b.mesh.position.y = b.y + Math.sin(time * 1.1 + b.mesh.position.x) * 0.12; b.mesh.rotation.z = Math.sin(time * 0.8 + b.mesh.position.z) * 0.025; }
+    // Boats ride the water they float in: small, quick ripples in the lagoon, long swell outside. Longer hulls move less
+    for (const { mesh, y, long } of this.afloat) {
+      const { x, z } = mesh.position, out = clamp((Math.hypot(x + 60, z + 110) - 420) / 400), calm = 1 - out, span = 9 / long, a = time * 2.1 - x * 0.09 - z * 0.06, b = time * 0.72 - x * 0.021 - z * 0.014;
+      mesh.position.y = y + (Math.sin(a) * 0.035 + Math.sin(a * 1.37 + 1) * 0.02) * span + Math.sin(b) * 0.55 * out;
+      mesh.rotation.z = (Math.sin(a * 0.83 + z) * 0.016 + Math.sin(a * 1.21) * 0.008) * span * (calm * 0.6 + 0.4) + Math.sin(b + 0.8) * 0.07 * out;
+      mesh.rotation.x = Math.sin(a * 0.9 + 2) * 0.007 * span + Math.cos(b) * 0.05 * out;
+    }
     // The speedboat comes in through the channel as the visitor scrolls to the harbour
     const dock = this.stops.indexOf("harbour"), run = clamp(from < dock - 1 ? 0 : from === dock - 1 ? t * 0.55 : from === dock ? 0.55 + stay * 0.45 : 1), way = 1 - (1 - run) ** 1.6;
     const s = way * (ROUTE.length - 1), at = (v: number) => { const i = Math.min(ROUTE.length - 2, Math.floor(clamp(v, 0, ROUTE.length - 1))), f = v - i, p = (k: number) => ROUTE[clamp(k, 0, ROUTE.length - 1)], c = (k: 0 | 1) => 0.5 * (2 * p(i)[k] + (p(i + 1)[k] - p(i - 1)[k]) * f + (2 * p(i - 1)[k] - 5 * p(i)[k] + 4 * p(i + 1)[k] - p(i + 2)[k]) * f * f + (3 * p(i)[k] - p(i - 1)[k] - 3 * p(i + 1)[k] + p(i + 2)[k]) * f ** 3); return [c(0), c(1)]; };
@@ -304,7 +326,7 @@ export class World {
 
   dispose() {
     this.scene.traverse((o) => { const m = o as Mesh; m.geometry?.dispose(); (m.material as ShaderMaterial | undefined)?.dispose?.(); });
-    this.shared.uRipple.value?.dispose(); this.shared.uLeaf.value?.dispose(); this.renderer.dispose();
+    this.shared.uRipple.value?.dispose(); this.shared.uLeaf.value?.dispose(); this.shared.uNoise.value?.dispose(); this.renderer.dispose();
   }
 }
 
@@ -321,5 +343,12 @@ function ripples() {
   const n = 256, r = random(9), waves = Array.from({ length: 34 }, () => { const k = 1 + Math.floor(r() * 13), a = r() * 6.283, kx = Math.round(Math.cos(a) * k), kz = Math.round(Math.sin(a) * k); return { kx, kz, p: r() * 6.283, h: 1 / Math.pow(Math.hypot(kx, kz) || 1, 0.85) }; }), out = new Uint8Array(n * n * 4);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let x = 0, z = 0; for (const w of waves) { const s = Math.cos(((w.kx * i + w.kz * j) / n) * 6.283 + w.p) * w.h, l = Math.hypot(w.kx, w.kz) || 1; x += (s * w.kx) / l; z += (s * w.kz) / l; } const k = (j * n + i) * 4; out[k] = clamp(128 + x * 62, 0, 255); out[k + 1] = clamp(128 + z * 62, 0, 255); out[k + 2] = 128; out[k + 3] = 255; }
   const t = new DataTexture(out, n, n, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+/** Random dots, read smoothly by the shaders as cheap noise. Repeats only every 256 steps. */
+function grain() {
+  const r = random(41), out = new Uint8Array(256 * 256 * 4).map(() => Math.floor(r() * 256)), t = new DataTexture(out, 256, 256, RGBAFormat);
+  t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true;
   return t;
 }
