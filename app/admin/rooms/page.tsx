@@ -1,165 +1,87 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useState } from "react";
+import { api, messageOf } from "@/components/admin/client";
+import Icon from "@/components/admin/icons";
+import { AddButton, Chips, Empty, Field, FormFooter, ListState, PageHead, Segmented, Sheet, StatusTag, useFeedback, useList } from "@/components/admin/ui";
+import type { Room, RoomType } from "@/components/admin/types";
+
+type Draft = { id?: number; roomNumber: string; roomTypeId: string; floor: string; status: Room["status"]; notes: string };
 
 export default function AdminRooms() {
-  const [items, setItems] = useState<any[]>([]);
-  const [roomTypes, setRoomTypes] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState<any>({
-    roomNumber: "",
-    roomTypeId: "",
-    floor: "",
-    status: "available",
-    notes: "",
-  });
+  const { toast, confirm } = useFeedback();
+  const { items, loading, error, reload } = useList<Room>("/api/admin/rooms");
+  const types = useList<RoomType>("/api/admin/room-types");
+  const [property, setProperty] = useState("all");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const set = (patch: Partial<Draft>) => setDraft((d) => d && { ...d, ...patch });
 
-  const fetchData = async () => {
+  const properties = [...new Map(items.filter((r) => r.business).map((r) => [String(r.business!.id), r.business!.name]))];
+  const shown = items.filter((r) => property === "all" || String(r.businessId) === property);
+  const add = () => setDraft({ roomNumber: "", roomTypeId: types.items.length === 1 ? String(types.items[0].id) : "", floor: "", status: "available", notes: "" });
+
+  const save = async () => {
+    if (!draft) return;
+    await api(draft.id ? `/api/admin/rooms/${draft.id}` : "/api/admin/rooms", draft.id ? "PATCH" : "POST", draft);
+    setDraft(null);
+    toast("Saved");
+    await reload();
+  };
+  const remove = async () => {
+    if (!draft?.id || (await confirm({ title: `Delete room ${draft.roomNumber}?`, body: "Bookings are kept but lose their room, and its blocked dates are removed.", action: "Delete", danger: true })) === null) return;
     try {
-      const [roomsRes, typesRes] = await Promise.all([
-        fetch("/api/admin/rooms"),
-        fetch("/api/admin/room-types")
-      ]);
-      const roomsData = await roomsRes.ok ? await roomsRes.json() : [];
-      const typesData = await typesRes.ok ? await typesRes.json() : [];
-      setItems(roomsData);
-      setRoomTypes(typesData);
+      await api(`/api/admin/rooms/${draft.id}`, "DELETE");
+      setDraft(null);
+      toast("Deleted");
+      await reload();
     } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      toast(messageOf(err), true);
     }
   };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const method = formData.id ? "PATCH" : "POST";
-    const url = formData.id ? `/api/admin/rooms/${formData.id}` : "/api/admin/rooms";
-
-    try {
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...formData,
-          roomTypeId: parseInt(formData.roomTypeId),
-          floor: formData.floor ? parseInt(formData.floor) : null
-        }),
-      });
-      if (res.ok) {
-        setIsEditing(false);
-        setFormData({ roomNumber: "", roomTypeId: "", floor: "", status: "available", notes: "" });
-        fetchData();
-      }
-    } catch (err) {
-      alert("Submission failed");
-    }
-  };
-
-  const deleteItem = async (id: number) => {
-    if (!confirm("Are you sure?")) return;
-    try {
-      const res = await fetch(`/api/admin/rooms/${id}`, { method: "DELETE" });
-      if (res.ok) fetchData();
-    } catch (err) {
-      alert("Delete failed");
-    }
-  };
-
-  if (loading) return <div>Loading...</div>;
+  const noTypes = !types.loading && !types.error && types.items.length === 0;
 
   return (
-    <div>
-      <div className="title-row">
-        <h1>Rooms</h1>
-        <button onClick={() => { setIsEditing(true); setFormData({ roomNumber: "", roomTypeId: roomTypes[0]?.id || "", floor: "", status: "available", notes: "" }); }} className="btn btn-primary">
-          Add Room
-        </button>
-      </div>
-
-      {isEditing && (
-        <div className="card">
-          <h2>{formData.id ? "Edit" : "Add"} Room</h2>
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-              <div className="form-group">
-                <label>Room Number</label>
-                <input value={formData.roomNumber} onChange={e => setFormData({ ...formData, roomNumber: e.target.value })} required />
-              </div>
-              <div className="form-group">
-                <label>Room Type</label>
-                <select value={formData.roomTypeId} onChange={e => setFormData({ ...formData, roomTypeId: e.target.value })} required>
-                  <option value="">Select Type</option>
-                  {roomTypes.map(type => (
-                    <option key={type.id} value={type.id}>{type.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Floor</label>
-                <input type="number" value={formData.floor} onChange={e => setFormData({ ...formData, floor: e.target.value })} />
-              </div>
-              <div className="form-group">
-                <label>Status</label>
-                <select value={formData.status} onChange={e => setFormData({ ...formData, status: e.target.value })} required>
-                  <option value="available">Available</option>
-                  <option value="occupied">Occupied</option>
-                  <option value="maintenance">Maintenance</option>
-                </select>
-              </div>
+    <>
+      <PageHead title="Rooms">{!noTypes && <AddButton onClick={add}>Add</AddButton>}</PageHead>
+      {properties.length > 1 && <Chips label="Property" value={property} onChange={setProperty} options={[{ key: "all", label: "All" }, ...properties.map(([key, label]) => ({ key, label }))]} />}
+      <ListState loading={loading} error={error} reload={reload} isEmpty={shown.length === 0} empty={
+        noTypes
+          ? <Empty icon="door" title="Add a room type first"><Link className="btn" href="/admin/room-types">Go to room types</Link></Empty>
+          : <Empty icon="door" title="No rooms yet"><button className="btn" onClick={add}>Add the first one</button></Empty>
+      }>
+        <ul className="list">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <button className="row" onClick={() => setDraft({ id: r.id, roomNumber: r.roomNumber, roomTypeId: String(r.roomTypeId), floor: r.floor === null ? "" : String(r.floor), status: r.status, notes: r.notes ?? "" })}>
+                <span className="body">
+                  <span className="title">Room {r.roomNumber}</span>
+                  <span className="meta">{[r.roomType?.name, r.business?.name, r.floor !== null && `floor ${r.floor}`].filter(Boolean).join(", ")}</span>
+                  {r.notes && <span className="meta clamp">{r.notes}</span>}
+                </span>
+                <span className="end"><StatusTag status={r.status} /></span>
+                <Icon name="right" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ListState>
+      {draft && (
+        <Sheet title={draft.id ? `Room ${draft.roomNumber}` : "Add room"} onClose={() => setDraft(null)} onSubmit={save} footer={<FormFooter onDelete={draft.id ? remove : undefined} />}>
+          <div className="fields">
+            <Segmented label="Room status" value={draft.status} onChange={(status) => set({ status })} options={[{ key: "available", label: "Available" }, { key: "occupied", label: "Occupied" }, { key: "maintenance", label: "Maintenance" }]} />
+            <div className="pair">
+              <Field label="Room number">{(id) => <input id={id} required maxLength={20} value={draft.roomNumber} onChange={(e) => set({ roomNumber: e.target.value })} />}</Field>
+              <Field label="Floor" optional>{(id) => <input id={id} type="number" inputMode="numeric" value={draft.floor} onChange={(e) => set({ floor: e.target.value })} />}</Field>
             </div>
-            <div className="form-group">
-              <label>Notes</label>
-              <textarea value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} rows={2} />
-            </div>
-            <div style={{ display: "flex", gap: "12px" }}>
-              <button type="submit" className="btn btn-primary">Save</button>
-              <button type="button" onClick={() => setIsEditing(false)} className="btn btn-outline">Cancel</button>
-            </div>
-          </form>
-        </div>
+            <Field label="Room type">{(id) => (
+              <select id={id} required value={draft.roomTypeId} onChange={(e) => set({ roomTypeId: e.target.value })}>
+                <option value="">Choose a type</option>{types.items.map((t) => <option key={t.id} value={t.id}>{t.name}{t.business ? ` (${t.business.name})` : ""}</option>)}
+              </select>)}</Field>
+            <Field label="Notes" optional hint="Only you see these.">{(id) => <textarea id={id} rows={3} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} />}</Field>
+          </div>
+        </Sheet>
       )}
-
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Room #</th>
-                <th>Type</th>
-                <th>Floor</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td style={{ fontWeight: "600" }}>{item.roomNumber}</td>
-                  <td>{item.roomType?.name}</td>
-                  <td>{item.floor || "-"}</td>
-                  <td>
-                    <span className={`badge badge-${item.status}`}>
-                      {item.status}
-                    </span>
-                  </td>
-                  <td>
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      <button onClick={() => { setIsEditing(true); setFormData({ ...item, roomTypeId: item.roomTypeId.toString() }); }} className="btn btn-outline" style={{ padding: "4px 8px" }}>Edit</button>
-                      <button onClick={() => deleteItem(item.id)} className="btn btn-outline" style={{ padding: "4px 8px", color: "var(--admin-error)" }}>Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

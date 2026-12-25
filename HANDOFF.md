@@ -36,7 +36,7 @@ All of these must be set in `.env.local` (local) or Vercel project settings (pro
 | Variable | What it is |
 |---|---|
 | `DATABASE_URL` | Neon PostgreSQL connection string |
-| `ADMIN_PASSWORD_HASH` | bcrypt hash of the admin password. Generate with Node: `require('bcryptjs').hash('yourpassword', 10)` |
+| `ADMIN_PASSWORD_HASH` | bcrypt hash of the starting admin password. Changing it overrides a password set in the admin panel, so it is also the way back in. Generate with Node: `require('bcryptjs').hash('yourpassword', 10)` |
 | `ADMIN_SESSION_SECRET` | Any long random string — used to HMAC-sign session cookies |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token — for image uploads from the admin panel |
 | `PLUNK_API_KEY` | Plunk transactional email API key (booking confirmations, review requests) |
@@ -167,18 +167,33 @@ There is no sign-up flow. Set `ADMIN_PASSWORD_HASH` to a bcrypt hash of your cho
 node -e "const b=require('bcryptjs'); b.hash('yourpassword',10).then(console.log)"
 ```
 
-**Key admin pages:**
+**Changing the password:** Settings > Login. It is stored (hashed) in the `settings` table under `admin_password`. "Forgot password" on the login page emails a code to the recovery email, which needs `PLUNK_API_KEY`.
+
+**Pages:**
 
 | URL | What it manages |
 |---|---|
-| `/admin/settings` | Hero image, about image, dining image, social links |
-| `/admin/tours` | Explore section cards |
-| `/admin/activities` | Events strips |
-| `/admin/services` | Transport pricing cards |
-| `/admin/menu` | Dining menu items |
-| `/admin/gallery` | Photo gallery (upload to Vercel Blob) |
-| `/admin/room-types` | Accommodation listings |
-| `/admin/testimonials` | Approve/feature/publish reviews |
+| `/admin/dashboard` | Today's guests, items waiting, next stays |
+| `/admin/bookings` | Bookings: confirm, decline, check in/out, cancel, create, export |
+| `/admin/cancellations` | Guest cancellation requests |
+| `/admin/availability` | Calendar: all rooms, or block nights for one room |
+| `/admin/inquiries` | Messages sent from business pages |
+| `/admin/businesses` | Business listings and photos |
+| `/admin/room-types`, `/admin/rooms` | Rooms, prices, seasonal rates |
+| `/admin/tours` | "Nature & Attractions" cards |
+| `/admin/activities` | "Events" strips |
+| `/admin/cultural-events` | Festivals section |
+| `/admin/services` | Transport cards |
+| `/admin/menu` | Food menu |
+| `/admin/gallery` | Homepage gallery (first 20 photos) |
+| `/admin/testimonials` | Reviews |
+| `/admin/settings` | Homepage photos, social links, Telegram, login |
+
+**Admin code layout:**
+- `app/admin/admin.css`: all styles, scoped under `.adm`. `globals.css` also loads here, so avoid its class names (`.section`, `.container`, `.primary`...).
+- `components/admin/ui.tsx`: shared parts (Sheet, Field, Chips, toasts, confirmations). `client.ts`: API calls, photo compression, dates and money.
+- `components/admin/CatalogPage.tsx`: list and edit form for tours, events, culture, transport and menu; each page is only a config.
+- `lib/admin-crud.ts` + `lib/admin-resources.ts`: the matching API handlers with whitelisted fields.
 
 ---
 

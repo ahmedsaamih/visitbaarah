@@ -20,15 +20,19 @@ export async function GET(request: Request) {
     }
 
     const items = await db.query.media.findMany({
-      where: and(
-        eq(media.entityType, entityType),
-        eq(media.entityId, parseInt(entityId))
-      ),
-      orderBy: (media, { desc }) => [desc(media.createdAt)],
+      // The site shows every "gallery" photo whatever its entityId, so list them all here too.
+      where: entityType === "gallery"
+        ? eq(media.entityType, "gallery")
+        : and(eq(media.entityType, entityType), eq(media.entityId, parseInt(entityId))),
+      orderBy: (media, { asc, desc }) => [
+        asc(media.sortOrder),
+        entityType === "gallery" ? desc(media.id) : asc(media.id),
+      ],
     });
 
     return NextResponse.json(items);
   } catch (error) {
+    console.error("[Media API] GET Error:", error);
     return NextResponse.json({ error: "Failed to fetch media" }, { status: 500 });
   }
 }

@@ -1,112 +1,98 @@
+import Link from "next/link";
+import { and, asc, gt, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { bookings, cancellationRequests, rooms } from "@/db/schema";
-import { eq, sql, count } from "drizzle-orm";
+import { bookings } from "@/db/schema";
+import { getPendingCounts } from "@/lib/admin-summary";
+import { fmtStay, todayInMaldives } from "@/components/admin/client";
+import Icon, { type IconName } from "@/components/admin/icons";
+import { StatusTag } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboard() {
-  // Fetch statistics
-  const [pendingBookings] = await db
-    .select({ count: count() })
-    .from(bookings)
-    .where(eq(bookings.status, "pending"));
-
-  const [confirmedBookings] = await db
-    .select({ count: count() })
-    .from(bookings)
-    .where(eq(bookings.status, "confirmed"));
-
-  const [pendingCancellations] = await db
-    .select({ count: count() })
-    .from(cancellationRequests)
-    .where(eq(cancellationRequests.status, "pending"));
-
-  const [totalRooms] = await db.select({ count: count() }).from(rooms);
+  const today = todayInMaldives();
+  const [counts, current, upcoming] = await Promise.all([
+    getPendingCounts(),
+    db.query.bookings.findMany({
+      columns: { checkIn: true, checkOut: true, status: true },
+      where: and(inArray(bookings.status, ["confirmed", "checked_in"]), lte(bookings.checkIn, today), gte(bookings.checkOut, today)),
+    }),
+    db.query.bookings.findMany({
+      where: and(inArray(bookings.status, ["pending", "confirmed", "checked_in"]), gt(bookings.checkOut, today)),
+      orderBy: [asc(bookings.checkIn)],
+      limit: 6,
+      with: { roomType: true, business: true, assignedRoom: true },
+    }),
+  ]);
 
   const stats = [
-    { label: "Pending Bookings", value: pendingBookings.count, color: "var(--admin-warning)", href: "/admin/bookings" },
-    { label: "Confirmed Bookings", value: confirmedBookings.count, color: "var(--admin-success)", href: "/admin/bookings" },
-    { label: "Pending Cancellations", value: pendingCancellations.count, color: "var(--admin-error)", href: "/admin/cancellations" },
-    { label: "Total Rooms", value: totalRooms.count, color: "var(--admin-accent)", href: "/admin/rooms" },
+    { label: "Arriving", value: current.filter((b) => b.checkIn === today && b.status === "confirmed").length, href: "/admin/bookings?status=confirmed" },
+    { label: "Staying", value: current.filter((b) => b.status === "checked_in").length, href: "/admin/bookings?status=checked_in" },
+    { label: "Leaving", value: current.filter((b) => b.checkOut === today && b.status === "checked_in").length, href: "/admin/bookings?status=checked_in" },
   ];
-
-  // Fetch recent bookings
-  const recentBookings = await db.query.bookings.findMany({
-    limit: 5,
-    orderBy: (bookings, { desc }) => [desc(bookings.createdAt)],
-    with: { roomType: true, business: true },
-  });
+  const todo = ([
+    { n: counts.bookings, one: "booking to confirm", many: "bookings to confirm", href: "/admin/bookings?status=pending", icon: "book" },
+    { n: counts.cancellations, one: "cancellation request", many: "cancellation requests", href: "/admin/cancellations", icon: "cancel" },
+    { n: counts.inquiries, one: "new inquiry", many: "new inquiries", href: "/admin/inquiries", icon: "chat" },
+    { n: counts.reviews, one: "review to approve", many: "reviews to approve", href: "/admin/testimonials", icon: "star" },
+  ] satisfies { n: number; one: string; many: string; href: string; icon: IconName }[]).filter((t) => t.n > 0);
+  const date = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Indian/Maldives" }).format(new Date());
 
   return (
-    <div>
-      <div className="title-row">
-        <h1>Dashboard</h1>
-      </div>
+    <>
+      <header className="page-head"><h1>{date}</h1></header>
+      <div className="dash split">
+        <section className="guests full" aria-label="Guests today">
+          {stats.map((s) => <Link key={s.label} href={s.href}><strong className="num">{s.value}</strong><span>{s.label}</span></Link>)}
+        </section>
 
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-        gap: "24px",
-        marginBottom: "32px"
-      }}>
-        {stats.map((stat) => (
-          <a key={stat.label} href={stat.href} className="card" style={{ marginBottom: 0, textDecoration: "none", display: "block", transition: "box-shadow 150ms" }}>
-            <p style={{ fontSize: "14px", color: "var(--admin-text-light)", marginBottom: "8px" }}>
-              {stat.label}
-            </p>
-            <p style={{ fontSize: "32px", fontWeight: "700", color: stat.color, margin: 0 }}>
-              {stat.value}
-            </p>
-          </a>
-        ))}
-      </div>
-
-      <div className="card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "16px" }}>
-          <h2 style={{ margin: 0 }}>Recent Bookings</h2>
-          <a href="/admin/bookings" style={{ fontSize: "13px", color: "var(--admin-accent)", textDecoration: "none", fontWeight: 600 }}>View all →</a>
-        </div>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Guest</th>
-                <th>Room Type</th>
-                <th>Dates</th>
-                <th>Amount</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentBookings.map((booking) => (
-                <tr key={booking.id}>
-                  <td>
-                    <div style={{ fontWeight: "600" }}>{booking.guestName}</div>
-                    <div style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>{booking.referenceId}</div>
-                  </td>
-                  <td>{booking.roomType?.name ?? booking.business?.name ?? "—"}</td>
-                  <td>
-                    {new Date(booking.checkIn).toLocaleDateString()} &rarr; {new Date(booking.checkOut).toLocaleDateString()}
-                  </td>
-                  <td>${booking.totalAmount}</td>
-                  <td>
-                    <span className={`badge badge-${booking.status}`}>
-                      {booking.status}
-                    </span>
-                  </td>
-                </tr>
+        <section className="group">
+          <div className="group-head"><h2>Waiting for you</h2></div>
+          {todo.length > 0 ? (
+            <ul className="list">
+              {todo.map((t) => (
+                <li key={t.href}>
+                  <Link className="row" href={t.href}>
+                    <Icon name={t.icon} />
+                    <span className="body"><span className="title">{t.n} {t.n === 1 ? t.one : t.many}</span></span>
+                    <Icon name="right" size={18} />
+                  </Link>
+                </li>
               ))}
-              {recentBookings.length === 0 && (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: "center", padding: "32px", color: "var(--admin-text-light)" }}>
-                    No bookings found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          ) : <div className="empty"><strong>All caught up</strong></div>}
+        </section>
+
+        <section className="group">
+          <div className="group-head"><h2>Next stays</h2><Link href="/admin/availability">Calendar</Link></div>
+          {upcoming.length > 0 ? (
+            <ul className="list">
+              {upcoming.map((b) => (
+                <li key={b.id}>
+                  <Link className="row" href={`/admin/bookings?id=${b.id}`}>
+                    <span className="body">
+                      <span className="title">{b.guestName}</span>
+                      <span className="meta">{fmtStay(b.checkIn, b.checkOut)}</span>
+                      <span className="meta">{[b.business?.name, b.assignedRoom ? `Room ${b.assignedRoom.roomNumber}` : b.roomType?.name].filter(Boolean).join(", ")}</span>
+                    </span>
+                    <span className="end"><StatusTag status={b.status} /></span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : <div className="empty"><strong>No stays coming up</strong></div>}
+        </section>
+
+        <section className="group full">
+          <div className="group-head"><h2>Shortcuts</h2></div>
+          <div className="shortcuts">
+            <Link className="btn" href="/admin/bookings?new=1"><Icon name="plus" size={20} />New booking</Link>
+            <Link className="btn" href="/admin/availability"><Icon name="calendar" size={20} />Block dates</Link>
+            <Link className="btn" href="/admin/gallery"><Icon name="photo" size={20} />Add photos</Link>
+            <Link className="btn" href="/admin/menu"><Icon name="food" size={20} />Food menu</Link>
+          </div>
+        </section>
       </div>
-    </div>
+    </>
   );
 }

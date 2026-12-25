@@ -23,6 +23,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
+    if (!/^(image|video)\//.test(explicitContentType || file.type)) {
+      return NextResponse.json({ error: "Only photos and videos can be uploaded." }, { status: 400 });
+    }
+
     // 1. Size Limit (10MB for images, 50MB for videos)
     const limit = type === "image" ? 10 * 1024 * 1024 : 50 * 1024 * 1024;
     if (file.size > limit) {
@@ -39,11 +43,13 @@ export async function POST(request: Request) {
     // 3. Upload to Vercel Blob
     const blob = await put(filename, buffer, {
       access: "public",
+      // Phones reuse names like "image.jpg"; without a suffix the second upload is refused.
+      addRandomSuffix: true,
       contentType,
     });
 
     // 4. Save to Media table with specific relations
-    const mediaValues: any = {
+    const mediaValues: typeof media.$inferInsert = {
       url: blob.url,
       entityType: entityType || "general",
       entityId: entityId ? parseInt(entityId) : 0,
@@ -57,6 +63,7 @@ export async function POST(request: Request) {
       else if (entityType === "activity") mediaValues.activityId = id;
       else if (entityType === "tour") mediaValues.tourId = id;
       else if (entityType === "service") mediaValues.serviceId = id;
+      else if (entityType === "business") mediaValues.businessId = id;
       else if (entityType === "cultural_event") mediaValues.culturalEventId = id;
     }
 

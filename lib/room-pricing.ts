@@ -2,6 +2,20 @@ import { db } from "@/db";
 import { settings } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 
+export const ROOM_TYPE_FIELDS = {
+  name: "requiredText",
+  businessId: "optionalInt",
+  description: "text",
+  shortDescription: "text",
+  basePrice: "money",
+  maxGuests: "int",
+  bedType: "text",
+  size: "text",
+  amenities: "raw",
+  isActive: "bool",
+  sortOrder: "int",
+} as const;
+
 export type SeasonalRate = {
   startDate: string;
   endDate: string;

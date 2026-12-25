@@ -1,240 +1,104 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { api, messageOf } from "@/components/admin/client";
+import { AddButton, Chips, Empty, Field, FormFooter, ListState, PageHead, Segmented, Sheet, Switch, useFeedback, useList } from "@/components/admin/ui";
+import type { Review } from "@/components/admin/types";
 
-type ReviewStatus = "pending" | "submitted" | "approved" | "rejected";
+type State = "waiting" | "live" | "hidden" | "invited";
+const stateOf = (r: Review): State =>
+  r.reviewStatus === "submitted" ? "waiting" : r.reviewStatus === "pending" ? "invited" : r.reviewStatus === "approved" && r.isPublished ? "live" : "hidden";
+const STATES: { key: State; label: string }[] = [
+  { key: "waiting", label: "To approve" }, { key: "live", label: "On website" }, { key: "hidden", label: "Hidden" }, { key: "invited", label: "Waiting for guest" },
+];
+const TONE: Record<State, string> = { waiting: "amber", live: "green", hidden: "", invited: "" };
 
-type TestimonialItem = {
-  id: number;
-  guestName: string;
-  guestCountry: string;
-  rating: number;
-  content: string;
-  isPublished: boolean;
-  isFeatured: boolean;
-  reviewStatus: ReviewStatus;
-  stayDate: string;
-  booking?: {
-    referenceId?: string;
+type Draft = { id?: number; guestName: string; guestCountry: string; rating: number; content: string; stayDate: string; live: boolean; isFeatured: boolean; state?: State };
+const BLANK: Draft = { guestName: "", guestCountry: "", rating: 5, content: "", stayDate: "", live: true, isFeatured: false };
+
+export default function AdminReviews() {
+  const { toast, confirm } = useFeedback();
+  const { items, loading, error, reload } = useList<Review>("/api/admin/testimonials");
+  const [picked, setTab] = useState<State | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const tab = picked ?? (items.some((r) => stateOf(r) === "waiting") ? "waiting" : "live");
+  const shown = items.filter((r) => stateOf(r) === tab);
+
+  const edit = (r: Review) => setDraft({
+    id: r.id, guestName: r.guestName, guestCountry: r.guestCountry ?? "", rating: r.rating, content: r.content,
+    stayDate: r.stayDate ?? "", live: stateOf(r) === "live" || stateOf(r) === "waiting", isFeatured: r.isFeatured, state: stateOf(r),
+  });
+  const save = async () => {
+    if (!draft) return;
+    const body = {
+      guestName: draft.guestName, guestCountry: draft.guestCountry, rating: draft.rating, content: draft.content, stayDate: draft.stayDate,
+      reviewStatus: draft.live ? "approved" : "rejected", isPublished: draft.live, isFeatured: draft.live && draft.isFeatured,
+    };
+    await api(draft.id ? `/api/admin/testimonials/${draft.id}` : "/api/admin/testimonials", draft.id ? "PATCH" : "POST", body);
+    toast(draft.live ? "Review is on the website" : "Review hidden");
+    setDraft(null);
+    await reload();
   };
-};
-
-type TestimonialFormData = Omit<TestimonialItem, "id"> & { id?: number };
-
-const EMPTY_FORM: TestimonialFormData = {
-  guestName: "",
-  guestCountry: "",
-  rating: 5,
-  content: "",
-  isPublished: false,
-  isFeatured: false,
-  reviewStatus: "approved",
-  stayDate: "",
-};
-
-export default function AdminTestimonials() {
-  const [items, setItems] = useState<TestimonialItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState<TestimonialFormData>(EMPTY_FORM);
-
-  const fetchItems = async () => {
+  const remove = async () => {
+    if (!draft?.id || (await confirm({ title: `Delete the review by ${draft.guestName}?`, body: "This can't be undone.", action: "Delete", danger: true })) === null) return;
     try {
-      const res = await fetch("/api/admin/testimonials", { cache: "no-store" });
-      const data = await res.ok ? await res.json() : [];
-      setItems(data);
+      await api(`/api/admin/testimonials/${draft.id}`, "DELETE");
+      setDraft(null);
+      toast("Deleted");
+      await reload();
     } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      toast(messageOf(err), true);
     }
   };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchItems();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const method = formData.id ? "PATCH" : "POST";
-    const url = formData.id ? `/api/admin/testimonials/${formData.id}` : "/api/admin/testimonials";
-
-    try {
-      const payload = {
-        ...formData,
-        isPublished: formData.reviewStatus === "approved" ? !!formData.isPublished : false,
-      };
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        setIsEditing(false);
-        setFormData(EMPTY_FORM);
-        fetchItems();
-      }
-    } catch {
-      alert("Submission failed");
-    }
-  };
-
-  const deleteItem = async (id: number) => {
-    if (!confirm("Are you sure?")) return;
-    try {
-      const res = await fetch(`/api/admin/testimonials/${id}`, { method: "DELETE" });
-      if (res.ok) fetchItems();
-    } catch {
-      alert("Delete failed");
-    }
-  };
-
-  const patchItem = async (id: number, payload: Record<string, unknown>) => {
-    try {
-      const res = await fetch(`/api/admin/testimonials/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        alert(body?.error || "Failed to update");
-        return;
-      }
-      fetchItems();
-    } catch {
-      alert("Failed to update");
-    }
-  };
-
-  if (loading) return <div>Loading...</div>;
+  const set = (patch: Partial<Draft>) => setDraft((d) => d && { ...d, ...patch });
 
   return (
-    <div>
-      <div className="title-row">
-        <h1>Testimonials</h1>
-        <button onClick={() => { setIsEditing(true); setFormData(EMPTY_FORM); }} className="btn btn-primary">
-          Add Testimonial
-        </button>
-      </div>
-
-      {isEditing && (
-        <div className="card">
-          <h2>{formData.id ? "Edit" : "Add"} Testimonial</h2>
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-              <div className="form-group">
-                <label>Guest Name</label>
-                <input value={formData.guestName} onChange={e => setFormData({ ...formData, guestName: e.target.value })} required />
+    <>
+      <PageHead title="Reviews"><AddButton onClick={() => setDraft(BLANK)}>Add</AddButton></PageHead>
+      <Chips label="Review status" value={tab} onChange={setTab} options={STATES.map((s) => ({ ...s, count: items.filter((r) => stateOf(r) === s.key).length }))} />
+      <ListState loading={loading} error={error} reload={reload} isEmpty={shown.length === 0} empty={<Empty icon="star" title="No reviews here" />}>
+        <ul className="list">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <button className="row" onClick={() => edit(r)}>
+                <span className="body">
+                  <span className="title">{r.guestName}{r.guestCountry && <span className="muted" style={{ fontWeight: 400 }}>, {r.guestCountry}</span>}</span>
+                  {tab !== "invited" && <span className="star-text" aria-label={`${r.rating} out of 5`}>{"★".repeat(r.rating)}</span>}
+                  <span className="meta clamp">{r.content || (r.booking ? `Booking ${r.booking.referenceId}` : "")}</span>
+                </span>
+                {r.isFeatured && <span className="end"><span className={`tag ${TONE.live}`}>Shown first</span></span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ListState>
+      {draft && (
+        <Sheet title={draft.id ? "Review" : "Add review"} onClose={() => setDraft(null)} onSubmit={draft.state === "invited" ? undefined : save}
+          footer={draft.state === "invited"
+            ? <button className="btn danger" onClick={remove}>Delete invitation</button>
+            : <FormFooter onDelete={draft.id ? remove : undefined} saveLabel={draft.state === "waiting" ? (draft.live ? "Publish" : "Hide") : "Save"} />}>
+          {draft.state === "invited" ? (
+            <p>{draft.guestName} was emailed a review link and hasn&apos;t answered yet.</p>
+          ) : (
+            <div className="fields two">
+              <div className="full">
+                <Segmented label="Where this review shows" value={draft.live ? "live" : "hidden"} onChange={(v) => set({ live: v === "live" })} options={[{ key: "live", label: "On website" }, { key: "hidden", label: "Hidden" }]} />
               </div>
-              <div className="form-group">
-                <label>Guest Country</label>
-                <input value={formData.guestCountry || ""} onChange={e => setFormData({ ...formData, guestCountry: e.target.value })} />
+              <Field label="Review" full>{(id) => <textarea id={id} rows={5} required value={draft.content} onChange={(e) => set({ content: e.target.value })} />}</Field>
+              <div className="field full">
+                <span className="label">Rating</span>
+                <div className="stars" role="group" aria-label="Rating">
+                  {[1, 2, 3, 4, 5].map((n) => <button type="button" key={n} className={n <= draft.rating ? "on" : ""} aria-pressed={n === draft.rating} aria-label={`${n} out of 5`} onClick={() => set({ rating: n })}>★</button>)}
+                </div>
               </div>
-              <div className="form-group">
-                <label>Rating (1-5)</label>
-                <input type="number" min="1" max="5" value={formData.rating} onChange={e => setFormData({ ...formData, rating: parseInt(e.target.value) || 5 })} required />
-              </div>
-              <div className="form-group">
-                <label>Stay Date (Optional)</label>
-                <input type="date" value={formData.stayDate ? formData.stayDate.split("T")[0] : ""} onChange={e => setFormData({ ...formData, stayDate: e.target.value })} />
-              </div>
+              <Field label="Guest name">{(id) => <input id={id} required maxLength={100} value={draft.guestName} onChange={(e) => set({ guestName: e.target.value })} />}</Field>
+              <Field label="Country" optional>{(id) => <input id={id} maxLength={100} value={draft.guestCountry} onChange={(e) => set({ guestCountry: e.target.value })} />}</Field>
+              <Field label="Stay date" optional full>{(id) => <input id={id} type="date" value={draft.stayDate} onChange={(e) => set({ stayDate: e.target.value })} />}</Field>
+              {draft.live && <Switch label="Show this review first" note="Replaces the one shown first now." checked={draft.isFeatured} onChange={(v) => set({ isFeatured: v })} />}
             </div>
-            <div className="form-group">
-              <label>Review Content</label>
-              <textarea value={formData.content} onChange={e => setFormData({ ...formData, content: e.target.value })} rows={4} required />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-              <div className="form-group">
-                <label>Review Status</label>
-                <select value={formData.reviewStatus || "approved"} onChange={(e) => setFormData({ ...formData, reviewStatus: e.target.value as ReviewStatus })}>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="submitted">Submitted</option>
-                  <option value="pending">Pending</option>
-                </select>
-              </div>
-              <div className="form-group">
-                <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", marginTop: "30px" }}>
-                  <input type="checkbox" checked={!!formData.isFeatured} onChange={e => setFormData({ ...formData, isFeatured: e.target.checked })} style={{ width: "auto" }} />
-                  Feature first on homepage
-                </label>
-              </div>
-            </div>
-            <div className="form-group">
-              <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}>
-                <input type="checkbox" checked={!!formData.isPublished} onChange={e => setFormData({ ...formData, isPublished: e.target.checked })} style={{ width: "auto" }} />
-                Published (Visible on public site)
-              </label>
-            </div>
-            <div style={{ display: "flex", gap: "12px" }}>
-              <button type="submit" className="btn btn-primary">Save</button>
-              <button type="button" onClick={() => setIsEditing(false)} className="btn btn-outline">Cancel</button>
-            </div>
-          </form>
-        </div>
+          )}
+        </Sheet>
       )}
-
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Guest</th>
-                <th>Rating</th>
-                <th>Status</th>
-                <th>Published</th>
-                <th>Featured</th>
-                <th>Content</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td style={{ fontWeight: "600" }}>
-                    {item.guestName}
-                    <div style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>{item.guestCountry || "-"}</div>
-                    {item.booking?.referenceId ? (
-                      <div style={{ fontSize: "11px", color: "var(--admin-accent)" }}>Ref: {item.booking.referenceId}</div>
-                    ) : null}
-                  </td>
-                  <td>{"\u2605".repeat(item.rating || 0)}</td>
-                  <td>
-                    <span className={`badge ${item.reviewStatus === "approved" ? "badge-confirmed" : item.reviewStatus === "rejected" ? "badge-cancelled" : "badge-pending"}`}>
-                      {item.reviewStatus || "approved"}
-                    </span>
-                  </td>
-                  <td>{item.isPublished ? "Yes" : "No"}</td>
-                  <td>{item.isFeatured ? "Yes" : "No"}</td>
-                  <td style={{ maxWidth: "320px", fontSize: "13px" }}>{item.content || "-"}</td>
-                  <td>
-                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                      <button onClick={() => patchItem(item.id, { reviewStatus: "approved", isPublished: true })} className="btn btn-outline" style={{ padding: "4px 8px", borderColor: "var(--admin-success)", color: "var(--admin-success)" }}>Approve</button>
-                      <button onClick={() => patchItem(item.id, { reviewStatus: "rejected", isPublished: false, isFeatured: false })} className="btn btn-outline" style={{ padding: "4px 8px", borderColor: "var(--admin-error)", color: "var(--admin-error)" }}>Reject</button>
-                      <button
-                        onClick={() => patchItem(item.id, { isFeatured: !item.isFeatured })}
-                        className="btn btn-outline"
-                        style={{ padding: "4px 8px", opacity: (!item.isPublished || item.reviewStatus !== "approved") ? 0.4 : 1 }}
-                        disabled={!item.isPublished || item.reviewStatus !== "approved"}
-                        title={!item.isPublished ? "Publish first" : item.reviewStatus !== "approved" ? "Approve first" : ""}
-                      >
-                        {item.isFeatured ? "Unfeature" : "Feature"}
-                      </button>
-                      <button onClick={() => { setIsEditing(true); setFormData(item); }} className="btn btn-outline" style={{ padding: "4px 8px" }}>Edit</button>
-                      <button onClick={() => deleteItem(item.id)} className="btn btn-outline" style={{ padding: "4px 8px", color: "var(--admin-error)" }}>Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
-

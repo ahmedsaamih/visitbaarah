@@ -1,387 +1,154 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { api, fmtMoney, messageOf } from "@/components/admin/client";
+import Icon from "@/components/admin/icons";
 import MediaManager from "@/components/admin/MediaManager";
+import { AddButton, Chips, Empty, Field, FormFooter, ListState, PageHead, Sheet, Switch, useFeedback, useList } from "@/components/admin/ui";
+import type { Business, RoomType, SeasonalRate } from "@/components/admin/types";
 
-type SeasonalRateInput = {
-  startDate?: string;
-  endDate?: string;
-  nightlyRate?: string;
-  label?: string;
+type Draft = {
+  id?: number; name: string; businessId: string; basePrice: string; maxGuests: string; bedType: string; size: string; amenities: string;
+  shortDescription: string; description: string; isActive: boolean; sortOrder: string; seasonalRates: SeasonalRate[]; maldivianDiscountPercent: string;
 };
-
-type RoomTypeFormData = {
-  id?: number;
-  name: string;
-  slug: string;
-  description: string;
-  basePrice: string;
-  maxGuests: number;
-  bedType: string;
-  size: string;
-  amenities: string[];
-  seasonalRates: SeasonalRateInput[];
-  maldivianDiscountPercent: string;
+const BLANK: Draft = {
+  name: "", businessId: "", basePrice: "", maxGuests: "2", bedType: "", size: "", amenities: "", shortDescription: "", description: "",
+  isActive: true, sortOrder: "0", seasonalRates: [], maldivianDiscountPercent: "0",
 };
-
-type RoomTypeItem = RoomTypeFormData & {
-  id: number;
-};
-
-function createInitialFormData(): RoomTypeFormData {
-  return {
-    name: "",
-    slug: "",
-    description: "",
-    basePrice: "",
-    maxGuests: 2,
-    bedType: "",
-    size: "",
-    amenities: [],
-    seasonalRates: [],
-    maldivianDiscountPercent: "0",
-  };
-}
 
 export default function AdminRoomTypes() {
-  const [items, setItems] = useState<RoomTypeItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState<RoomTypeFormData>(createInitialFormData());
-  const seasonalRates: SeasonalRateInput[] = Array.isArray(formData.seasonalRates) ? formData.seasonalRates : [];
-  const overlapMessages = getSeasonalRateOverlapMessages(seasonalRates);
+  return <Suspense><RoomTypes /></Suspense>;
+}
 
-  const fetchItems = async () => {
+function RoomTypes() {
+  const { toast, confirm } = useFeedback();
+  const { items, loading, error, reload } = useList<RoomType>("/api/admin/room-types");
+  const businesses = useList<Business>("/api/admin/businesses");
+  const [property, setProperty] = useState(useSearchParams().get("business") ?? "all");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const properties = businesses.items.filter((b) => b.businessType === "guesthouse" || items.some((t) => t.businessId === b.id));
+  const shown = items.filter((t) => property === "all" || String(t.businessId) === property);
+  const set = (patch: Partial<Draft>) => setDraft((d) => d && { ...d, ...patch });
+
+  const add = () => setDraft({ ...BLANK, businessId: property !== "all" ? property : properties.length === 1 ? String(properties[0].id) : "" });
+  const edit = (t: RoomType) => setDraft({
+    id: t.id, name: t.name, businessId: String(t.businessId ?? ""), basePrice: t.basePrice, maxGuests: String(t.maxGuests), bedType: t.bedType ?? "",
+    size: t.size ?? "", amenities: (t.amenities ?? []).join(", "), shortDescription: t.shortDescription ?? "", description: t.description ?? "",
+    isActive: t.isActive, sortOrder: String(t.sortOrder), seasonalRates: t.seasonalRates, maldivianDiscountPercent: String(Number(t.maldivianDiscountPercent)),
+  });
+  const save = async () => {
+    if (!draft) return;
+    const body = { ...draft, amenities: draft.amenities.split(",").map((a) => a.trim()).filter(Boolean) };
+    const saved = await api<RoomType>(draft.id ? `/api/admin/room-types/${draft.id}` : "/api/admin/room-types", draft.id ? "PATCH" : "POST", body);
+    if (draft.id) {
+      setDraft(null);
+      toast("Saved");
+    } else {
+      setDraft({ ...draft, id: saved.id });
+      toast("Saved. Now add photos.");
+    }
+    await reload();
+  };
+  const remove = async () => {
+    if (!draft?.id) return;
+    const rooms = items.find((t) => t.id === draft.id)?.rooms.length ?? 0;
+    const body = rooms ? `Its ${rooms === 1 ? "room is" : `${rooms} rooms are`} deleted too. Bookings are kept but lose their room.` : "This can't be undone.";
+    if ((await confirm({ title: `Delete "${draft.name}"?`, body, action: "Delete", danger: true })) === null) return;
     try {
-      const res = await fetch("/api/admin/room-types");
-      const data = res.ok ? ((await res.json()) as RoomTypeItem[]) : [];
-      setItems(data);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
+      await api(`/api/admin/room-types/${draft.id}`, "DELETE");
+      setDraft(null);
+      toast("Deleted");
+      await reload();
+    } catch (err) {
+      toast(messageOf(err), true);
     }
   };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchItems();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const method = formData.id ? "PATCH" : "POST";
-    const url = formData.id ? `/api/admin/room-types/${formData.id}` : "/api/admin/room-types";
-
-    try {
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-      if (res.ok) {
-        setIsEditing(false);
-        setFormData(createInitialFormData());
-        fetchItems();
-      }
-    } catch {
-      alert("Submission failed");
-    }
-  };
-
-  const deleteItem = async (id: number) => {
-    if (!confirm("Are you sure?")) return;
-    try {
-      const res = await fetch(`/api/admin/room-types/${id}`, { method: "DELETE" });
-      if (res.ok) fetchItems();
-    } catch {
-      alert("Delete failed");
-    }
-  };
-
-  if (loading) return <div>Loading...</div>;
 
   return (
-    <div>
-      <div className="title-row">
-        <h1>Room Types</h1>
-        <button onClick={() => { setIsEditing(true); setFormData(createInitialFormData()); }} className="btn btn-primary">
-          Add Room Type
-        </button>
-      </div>
-
-      {isEditing && (
-        <div className="card">
-          <h2>{formData.id ? "Edit" : "Add"} Room Type</h2>
-          <form onSubmit={handleSubmit}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-              <div className="form-group">
-                <label>Name</label>
-                <input value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value, slug: e.target.value.toLowerCase().replace(/ /g, "-") })} required />
-              </div>
-              <div className="form-group">
-                <label>Slug</label>
-                <input value={formData.slug} onChange={e => setFormData({ ...formData, slug: e.target.value })} required />
-              </div>
-              <div className="form-group">
-                <label>Base Price ($)</label>
-                <input type="number" step="0.01" value={formData.basePrice} onChange={e => setFormData({ ...formData, basePrice: e.target.value })} required />
-              </div>
-              <div className="form-group">
-                <label>Max Guests</label>
-                <input
-                  type="number"
-                  value={formData.maxGuests}
-                  onChange={(e) =>
-                    setFormData({ ...formData, maxGuests: Number.parseInt(e.target.value || "0", 10) || 0 })
-                  }
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label>Bed Type</label>
-                <input value={formData.bedType} onChange={e => setFormData({ ...formData, bedType: e.target.value })} placeholder="e.g. King Size" />
-              </div>
-              <div className="form-group">
-                <label>Size</label>
-                <input value={formData.size} onChange={e => setFormData({ ...formData, size: e.target.value })} placeholder="e.g. 35 sqm" />
-              </div>
-            </div>
-            <div className="form-group">
-              <label>Description</label>
-              <textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} rows={3} />
-            </div>
-
-            <div className="form-group">
-              <label>Seasonal / Date-Range Rates (Optional)</label>
-              <div style={{ marginBottom: "10px", maxWidth: "320px" }}>
-                <label style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>
-                  Maldivian Discount (%)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step="0.01"
-                  value={formData.maldivianDiscountPercent ?? "0"}
-                  onChange={(e) => setFormData({ ...formData, maldivianDiscountPercent: e.target.value })}
-                />
-              </div>
-              <div style={{ display: "grid", gap: "8px", overflowX: "auto" }}>
-                {seasonalRates.map((rate, index) => (
-                  <div
-                    key={`${rate.startDate || "rate"}-${index}`}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "90px minmax(130px,1fr) minmax(130px,1fr) minmax(120px,1fr) minmax(140px,1fr) auto auto auto",
-                      gap: "8px",
-                      alignItems: "center",
-                      minWidth: "760px",
-                    }}
-                  >
-                    <div style={{ fontSize: "12px", color: "var(--admin-text-light)", fontWeight: 600 }}>
-                      Priority {index + 1}
-                    </div>
-                    <input
-                      type="date"
-                      value={rate.startDate || ""}
-                      onChange={(e) => {
-                        const next = [...(formData.seasonalRates || [])];
-                        next[index] = { ...next[index], startDate: e.target.value };
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                    />
-                    <input
-                      type="date"
-                      value={rate.endDate || ""}
-                      onChange={(e) => {
-                        const next = [...(formData.seasonalRates || [])];
-                        next[index] = { ...next[index], endDate: e.target.value };
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      placeholder="Nightly rate"
-                      value={rate.nightlyRate || ""}
-                      onChange={(e) => {
-                        const next = [...(formData.seasonalRates || [])];
-                        next[index] = { ...next[index], nightlyRate: e.target.value };
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Label (optional)"
-                      value={rate.label || ""}
-                      onChange={(e) => {
-                        const next = [...seasonalRates];
-                        next[index] = { ...next[index], label: e.target.value };
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      disabled={index === 0}
-                      onClick={() => {
-                        if (index === 0) return;
-                        const next = [...seasonalRates];
-                        [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                      title="Move up priority"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      disabled={index === seasonalRates.length - 1}
-                      onClick={() => {
-                        if (index === seasonalRates.length - 1) return;
-                        const next = [...seasonalRates];
-                        [next[index], next[index + 1]] = [next[index + 1], next[index]];
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                      title="Move down priority"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline"
-                      style={{ color: "var(--admin-error)" }}
-                      onClick={() => {
-                        const next = [...seasonalRates];
-                        next.splice(index, 1);
-                        setFormData({ ...formData, seasonalRates: next });
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-              {overlapMessages.length > 0 && (
-                <div
-                  style={{
-                    marginTop: "10px",
-                    background: "#fff7ed",
-                    border: "1px solid #fed7aa",
-                    borderRadius: "8px",
-                    padding: "10px 12px",
-                    fontSize: "12px",
-                    color: "#9a3412",
-                  }}
-                >
-                  <strong>Overlap warning:</strong>
-                  <div style={{ marginTop: "6px", display: "grid", gap: "4px" }}>
-                    {overlapMessages.map((msg, idx) => (
-                      <div key={`overlap-${idx}`}>- {msg}</div>
-                    ))}
-                  </div>
-                  <div style={{ marginTop: "6px" }}>
-                    First matching range by priority is used for each night.
-                  </div>
-                </div>
-              )}
-              <div style={{ marginTop: "10px" }}>
-                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() =>
-                      setFormData({
-                        ...formData,
-                        seasonalRates: [...seasonalRates, { startDate: "", endDate: "", nightlyRate: "", label: "" }],
-                      })
-                    }
-                  >
-                    Add Date-Range Price
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    Save Seasonal Rates
-                  </button>
-                </div>
-              </div>
-              <p style={{ fontSize: "12px", color: "var(--admin-text-light)", marginTop: "8px" }}>
-                The first matching date range by priority is applied for each stay night. Base price is used when no range matches.
-              </p>
-            </div>
-            
-            {formData.id && (
-              <MediaManager entityType="room_type" entityId={formData.id} />
-            )}
-
-            <div style={{ display: "flex", gap: "12px", marginTop: "24px" }}>
-              <button type="submit" className="btn btn-primary">Save</button>
-              <button type="button" onClick={() => setIsEditing(false)} className="btn btn-outline">Cancel</button>
-            </div>
-          </form>
-        </div>
+    <>
+      <PageHead title="Room types"><AddButton onClick={add}>Add</AddButton></PageHead>
+      {properties.length > 1 && (
+        <Chips label="Property" value={property} onChange={setProperty} options={[{ key: "all", label: "All" }, ...properties.map((b) => ({ key: String(b.id), label: b.name }))]} />
       )}
+      <ListState loading={loading} error={error} reload={reload} isEmpty={shown.length === 0} empty={<Empty icon="bed" title="No room types yet"><button className="btn" onClick={add}>Add the first one</button></Empty>}>
+        <ul className="list">
+          {shown.map((t) => (
+            <li key={t.id}>
+              <button className={`row ${t.isActive ? "" : "off"}`} onClick={() => edit(t)}>
+                {t.media[0]
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img className="thumb" src={t.media[0].url} alt="" loading="lazy" />
+                  : <span className="thumb"><Icon name="bed" /></span>}
+                <span className="body">
+                  <span className="title">{t.name}</span>
+                  <span className="meta">{t.business?.name ?? "No property"}</span>
+                  <span className="meta">{[`${t.rooms.length} ${t.rooms.length === 1 ? "room" : "rooms"}`, `sleeps ${t.maxGuests}`, t.bedType].filter(Boolean).join(", ")}</span>
+                </span>
+                <span className="end"><span className="num">{fmtMoney(t.basePrice)}</span>{!t.isActive && <span className="tag">Hidden</span>}</span>
+                <Icon name="right" size={18} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ListState>
 
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Base Price</th>
-                <th>Date-range prices</th>
-                <th>Max Guests</th>
-                <th>Bed Type</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={item.id}>
-                  <td style={{ fontWeight: "600" }}>{item.name}</td>
-                  <td>${item.basePrice}</td>
-                  <td>{item.seasonalRates?.length || 0}</td>
-                  <td>{item.maxGuests}</td>
-                  <td>{item.bedType || "-"}</td>
-                  <td>
-                    <div style={{ display: "flex", gap: "8px" }}>
-                      <button onClick={() => { setIsEditing(true); setFormData(item); }} className="btn btn-outline" style={{ padding: "4px 8px" }}>Edit</button>
-                      <button onClick={() => deleteItem(item.id)} className="btn btn-outline" style={{ padding: "4px 8px", color: "var(--admin-error)" }}>Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
+      {draft && (
+        <Sheet key={draft.id ?? "new"} title={draft.id ? "Edit room type" : "Add room type"} onClose={() => setDraft(null)} onSubmit={save}
+          footer={<FormFooter onDelete={draft.id ? remove : undefined} saveLabel={draft.id ? "Save" : "Save and add photos"} />}>
+          <div className="fields two">
+            <Field label="Name" full>{(id) => <input id={id} required maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />}</Field>
+            <Field label="Property" full>{(id) => (
+              <select id={id} required value={draft.businessId} onChange={(e) => set({ businessId: e.target.value })}>
+                <option value="">Choose a property</option>{properties.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>)}</Field>
+            <div className="pair full">
+              <Field label="Price per night">{(id) => <div className="affix"><span>$</span><input id={id} type="number" inputMode="decimal" min={0} step="0.01" required value={draft.basePrice} onChange={(e) => set({ basePrice: e.target.value })} /></div>}</Field>
+              <Field label="Sleeps">{(id) => <input id={id} type="number" inputMode="numeric" min={1} max={20} required value={draft.maxGuests} onChange={(e) => set({ maxGuests: e.target.value })} />}</Field>
+              <Field label="Bed">{(id) => <input id={id} maxLength={50} placeholder="King" value={draft.bedType} onChange={(e) => set({ bedType: e.target.value })} />}</Field>
+              <Field label="Size">{(id) => <input id={id} maxLength={50} placeholder="28 sqm" value={draft.size} onChange={(e) => set({ size: e.target.value })} />}</Field>
+            </div>
+            <Field label="Amenities" optional full hint="Separate with commas.">{(id) => <input id={id} placeholder="Air conditioning, Wi-Fi, Sea view" value={draft.amenities} onChange={(e) => set({ amenities: e.target.value })} />}</Field>
+            <Field label="Short description" optional full>{(id) => <input id={id} maxLength={255} value={draft.shortDescription} onChange={(e) => set({ shortDescription: e.target.value })} />}</Field>
+            <Field label="Full description" optional full>{(id) => <textarea id={id} rows={4} value={draft.description} onChange={(e) => set({ description: e.target.value })} />}</Field>
+          </div>
+          <div className="fields">
+            <h3 className="fieldset-title">Special prices</h3>
+            <Rates rates={draft.seasonalRates} onChange={(seasonalRates) => set({ seasonalRates })} />
+            <Field label="Discount for Maldivians (%)">{(id) => <input id={id} type="number" inputMode="decimal" min={0} max={100} step="0.01" value={draft.maldivianDiscountPercent} onChange={(e) => set({ maldivianDiscountPercent: e.target.value })} />}</Field>
+            <h3 className="fieldset-title">Website</h3>
+            <Switch label="Available to book" checked={draft.isActive} onChange={(v) => set({ isActive: v })} />
+            <Field label="Position on the page" hint="Lower numbers come first.">{(id) => <input id={id} type="number" inputMode="numeric" value={draft.sortOrder} onChange={(e) => set({ sortOrder: e.target.value })} />}</Field>
+          </div>
+          {draft.id && <MediaManager entityType="room_type" entityId={draft.id} onChange={reload} />}
+        </Sheet>
+      )}
+    </>
   );
 }
 
-function getSeasonalRateOverlapMessages(rates: Array<{ startDate?: string; endDate?: string; label?: string }>) {
-  const messages: string[] = [];
-  for (let i = 0; i < rates.length; i++) {
-    const a = rates[i];
-    if (!a?.startDate || !a?.endDate) continue;
-    if (a.startDate > a.endDate) {
-      messages.push(`Priority ${i + 1} has start date after end date.`);
-      continue;
-    }
-    for (let j = i + 1; j < rates.length; j++) {
-      const b = rates[j];
-      if (!b?.startDate || !b?.endDate) continue;
-      if (b.startDate > b.endDate) continue;
-      const overlaps = a.startDate <= b.endDate && b.startDate <= a.endDate;
-      if (!overlaps) continue;
-      const left = a.label?.trim() ? `${a.label} (P${i + 1})` : `Priority ${i + 1}`;
-      const right = b.label?.trim() ? `${b.label} (P${j + 1})` : `Priority ${j + 1}`;
-      messages.push(`${left} overlaps with ${right}.`);
-    }
-  }
-  return messages;
+function Rates({ rates, onChange }: { rates: SeasonalRate[]; onChange: (rates: SeasonalRate[]) => void }) {
+  const set = (index: number, patch: Partial<SeasonalRate>) => onChange(rates.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  const overlap = rates.some((a, i) => rates.some((b, j) => j > i && a.startDate && b.startDate && a.startDate <= b.endDate && b.startDate <= a.endDate));
+  const swap = (i: number) => { const next = [...rates]; [next[i - 1], next[i]] = [next[i], next[i - 1]]; onChange(next); };
+  return (
+    <>
+      {rates.map((rate, i) => (
+        <div key={i} className="panel pad fields" style={{ margin: 0 }}>
+          <div className="toolbar" style={{ margin: 0, alignItems: "end" }}>
+            <div className="grow"><Field label="Name" optional>{(id) => <input id={id} maxLength={80} placeholder="Peak season" value={rate.label ?? ""} onChange={(e) => set(i, { label: e.target.value })} />}</Field></div>
+            {i > 0 && <button type="button" className="icon-btn" aria-label="Move up" onClick={() => swap(i)}><Icon name="up" size={20} /></button>}
+            <button type="button" className="icon-btn" aria-label="Remove this price" onClick={() => onChange(rates.filter((_, n) => n !== i))}><Icon name="trash" size={20} /></button>
+          </div>
+          <div className="pair">
+            <Field label="First night">{(id) => <input id={id} type="date" required value={rate.startDate} onChange={(e) => set(i, { startDate: e.target.value })} />}</Field>
+            <Field label="Last night">{(id) => <input id={id} type="date" required min={rate.startDate || undefined} value={rate.endDate} onChange={(e) => set(i, { endDate: e.target.value })} />}</Field>
+          </div>
+          <Field label="Price per night">{(id) => <div className="affix"><span>$</span><input id={id} type="number" inputMode="decimal" min={0} step="0.01" required value={rate.nightlyRate} onChange={(e) => set(i, { nightlyRate: e.target.value })} /></div>}</Field>
+        </div>
+      ))}
+      {overlap && <div className="notice">Some dates overlap. The price higher in the list is used.</div>}
+      <button type="button" className="btn" onClick={() => onChange([...rates, { startDate: "", endDate: "", nightlyRate: "", label: "" }])}><Icon name="plus" size={19} />Add price for dates</button>
+    </>
+  );
 }

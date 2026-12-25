@@ -19,21 +19,33 @@ const getHomepageData = unstable_cache(
       await Promise.all([
         db.query.activities.findMany({
           where: (t, { eq }) => eq(t.isActive, true),
-          with: { media: true },
+          orderBy: (t, { asc, desc }) => [asc(t.sortOrder), desc(t.createdAt)],
+          with: { media: { orderBy: (m, { asc }) => [asc(m.sortOrder), asc(m.id)] } },
         }),
         db.query.tours.findMany({
           where: (t, { eq }) => eq(t.isActive, true),
-          with: { media: true },
+          orderBy: (t, { asc, desc }) => [asc(t.sortOrder), desc(t.createdAt)],
+          with: { media: { orderBy: (m, { asc }) => [asc(m.sortOrder), asc(m.id)] } },
         }),
-        db.query.services.findMany({ where: (t, { eq }) => eq(t.isActive, true) }),
-        db.query.menuItems.findMany({ where: (t, { eq }) => eq(t.isAvailable, true) }),
-        db.query.media.findMany({ where: (t, { eq }) => eq(t.entityType, "gallery"), limit: 20 }),
+        db.query.services.findMany({
+          where: (t, { eq }) => eq(t.isActive, true),
+          orderBy: (t, { asc, desc }) => [asc(t.sortOrder), desc(t.createdAt)],
+        }),
+        db.query.menuItems.findMany({
+          where: (t, { eq }) => eq(t.isAvailable, true),
+          orderBy: (t, { asc, desc }) => [asc(t.sortOrder), desc(t.createdAt)],
+        }),
+        db.query.media.findMany({
+          where: (t, { eq }) => eq(t.entityType, "gallery"),
+          orderBy: (t, { asc, desc }) => [asc(t.sortOrder), desc(t.id)],
+          limit: 20,
+        }),
         db.query.testimonials.findMany({
           where: (t, { and, eq }) => and(eq(t.isPublished, true), eq(t.reviewStatus, "approved")),
           orderBy: (t, { desc }) => [desc(t.isFeatured), desc(t.createdAt)],
           limit: 12,
         }),
-        db.query.settings.findMany(),
+        db.query.settings.findMany({ where: (t, { ne }) => ne(t.group, "security") }),
         db.query.businesses.findMany({
           where: (t, { and, eq }) => and(eq(t.isActive, true), eq(t.isFeatured, true)),
           orderBy: (t, { asc }) => [asc(t.sortOrder)],

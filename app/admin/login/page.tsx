@@ -1,209 +1,94 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Image from "next/image";
+import { useState, type FormEvent } from "react";
+import { api, messageOf } from "@/components/admin/client";
+import { Field, PasswordInput } from "@/components/admin/ui";
+
+type View = "login" | "forgot" | "reset";
 
 export default function LoginPage() {
-  const [view, setView] = useState<"login" | "forgot" | "reset">("login");
+  const [view, setView] = useState<View>("login");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
+  const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
-  const router = useRouter();
+  const [busy, setBusy] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const go = (next: View, note = "") => { setView(next); setError(""); setMessage(note); };
+  const run = (work: () => Promise<void>) => async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    setLoading(true);
-
+    setBusy(true);
     try {
-      const res = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-
-      const data = await res.json().catch(() => null);
-      if (res.ok) {
-        window.location.href = "/admin/dashboard";
-      } else {
-        setError(data?.error || "Login failed");
-      }
+      await work();
     } catch (err) {
-      setError("An error occurred");
-    } finally {
-      setLoading(false);
+      setError(messageOf(err));
+      setBusy(false);
+      return;
     }
+    setBusy(false);
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const res = await fetch("/api/admin/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, type: "forgot_password" }),
-      });
-      if (res.ok) {
-        setMessage("OTP sent to your email");
-        setView("reset");
-      } else {
-        const data = await res.json();
-        setError(data.error || "Failed to send OTP");
-      }
-    } catch (err) {
-      setError("An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const login = run(async () => {
+    await api("/api/admin/login", "POST", { password });
+    window.location.assign("/admin/dashboard");
+    await new Promise(() => {}); // keep the button busy until the page changes
+  });
+  const sendCode = run(async () => {
+    await api("/api/admin/auth/otp", "POST", { email, type: "forgot_password" });
+    go("reset", "If that is the recovery email, a code is on its way.");
+  });
+  const reset = run(async () => {
+    await api("/api/admin/auth/reset-password", "POST", { email, code, newPassword });
+    setCode("");
+    setNewPassword("");
+    go("login", "Password changed. Log in with the new one.");
+  });
 
-  const handleReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const res = await fetch("/api/admin/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, code: otp, newPassword }),
-      });
-      if (res.ok) {
-        setMessage("Password reset successful. Please login.");
-        setView("login");
-        setOtp("");
-        setNewPassword("");
-      } else {
-        const data = await res.json();
-        setError(data.error || "Failed to reset password");
-      }
-    } catch (err) {
-      setError("An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const notes = (
+    <>
+      {message && <div className="notice green" role="status">{message}</div>}
+      {error && <div className="notice red" role="alert">{error}</div>}
+    </>
+  );
   return (
-    <div style={{
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      minHeight: "100vh",
-      background: "var(--admin-bg)"
-    }}>
-      <div className="card" style={{ width: "100%", maxWidth: "400px" }}>
-        <div style={{ textAlign: "center", marginBottom: "32px" }}>
-          <h1 style={{ fontSize: "24px", marginBottom: "8px" }}>
-            {view === "login" ? "Admin Login" : view === "forgot" ? "Reset Password" : "Enter New Password"}
-          </h1>
-          <p style={{ color: "var(--admin-text-light)", fontSize: "14px" }}>
-            {view === "login" ? "Enter your password to access the dashboard" : 
-             view === "forgot" ? "Enter your recovery email to receive an OTP" : 
-             "Enter the OTP sent to your email and your new password"}
-          </p>
+    <main className="login">
+      <div>
+        <header>
+          <Image src="/images/admin-mark.png" alt="" width={92} height={92} priority />
+          <h1>{view === "login" ? "Visit Baarah admin" : "Reset password"}</h1>
+        </header>
+        <div className="panel pad">
+          {view === "login" && (
+            <form className="fields" onSubmit={login}>
+              {notes}
+              <Field label="Password">{(id) => <PasswordInput id={id} value={password} onChange={setPassword} autoComplete="current-password" autoFocus />}</Field>
+              <button className="btn primary" disabled={busy}>{busy ? "Logging in" : "Log in"}</button>
+              <button type="button" className="btn plain" onClick={() => go("forgot")}>Forgot password?</button>
+            </form>
+          )}
+          {view === "forgot" && (
+            <form className="fields" onSubmit={sendCode}>
+              {notes}
+              <Field label="Recovery email">{(id) => <input id={id} type="email" required autoFocus autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+              <button className="btn primary" disabled={busy}>{busy ? "Sending" : "Send code"}</button>
+              <button type="button" className="btn plain" onClick={() => go("login")}>Back to login</button>
+            </form>
+          )}
+          {view === "reset" && (
+            <form className="fields" onSubmit={reset}>
+              {notes}
+              <Field label="Code">{(id) => <input id={id} required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
+              <Field label="New password" hint="At least 10 characters.">{(id) => <PasswordInput id={id} value={newPassword} onChange={setNewPassword} autoComplete="new-password" minLength={10} />}</Field>
+              <button className="btn primary" disabled={busy}>{busy ? "Saving" : "Change password"}</button>
+              <button type="button" className="btn plain" onClick={() => go("forgot")}>Send another code</button>
+            </form>
+          )}
         </div>
-
-        {message && (
-          <p style={{ color: "var(--admin-success)", fontSize: "13px", marginBottom: "16px", textAlign: "center", padding: "8px", background: "#ecfdf5", borderRadius: "4px" }}>
-            {message}
-          </p>
-        )}
-
-        {view === "login" && (
-          <form onSubmit={handleLogin}>
-            <div className="form-group">
-              <label htmlFor="password">Password</label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-                autoFocus
-              />
-            </div>
-            {error && <p style={{ color: "var(--admin-error)", fontSize: "13px", marginBottom: "16px" }}>{error}</p>}
-            <button type="submit" className="btn btn-primary" style={{ width: "100%" }} disabled={loading}>
-              {loading ? "Logging in..." : "Login"}
-            </button>
-            <div style={{ marginTop: "24px", textAlign: "center" }}>
-              <button type="button" onClick={() => { setView("forgot"); setError(""); setMessage(""); }} style={{ background: "none", border: "none", color: "var(--admin-accent)", fontSize: "13px", cursor: "pointer" }}>
-                Forgot Password?
-              </button>
-            </div>
-          </form>
-        )}
-
-        {view === "forgot" && (
-          <form onSubmit={handleSendOtp}>
-            <div className="form-group">
-              <label htmlFor="email">Recovery Email</label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@example.com"
-                required
-                autoFocus
-              />
-            </div>
-            {error && <p style={{ color: "var(--admin-error)", fontSize: "13px", marginBottom: "16px" }}>{error}</p>}
-            <button type="submit" className="btn btn-primary" style={{ width: "100%" }} disabled={loading}>
-              {loading ? "Sending..." : "Send OTP"}
-            </button>
-            <div style={{ marginTop: "24px", textAlign: "center" }}>
-              <button type="button" onClick={() => { setView("login"); setError(""); setMessage(""); }} style={{ background: "none", border: "none", color: "var(--admin-text-light)", fontSize: "13px", cursor: "pointer" }}>
-                Back to Login
-              </button>
-            </div>
-          </form>
-        )}
-
-        {view === "reset" && (
-          <form onSubmit={handleReset}>
-            <div className="form-group">
-              <label>Verification Code (OTP)</label>
-              <input
-                type="text"
-                maxLength={6}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                placeholder="123456"
-                required
-                autoFocus
-              />
-            </div>
-            <div className="form-group">
-              <label>New Password</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-              />
-            </div>
-            {error && <p style={{ color: "var(--admin-error)", fontSize: "13px", marginBottom: "16px" }}>{error}</p>}
-            <button type="submit" className="btn btn-primary" style={{ width: "100%" }} disabled={loading}>
-              {loading ? "Resetting..." : "Reset Password"}
-            </button>
-            <div style={{ marginTop: "24px", textAlign: "center" }}>
-              <button type="button" onClick={() => { setView("forgot"); setError(""); setMessage(""); }} style={{ background: "none", border: "none", color: "var(--admin-text-light)", fontSize: "13px", cursor: "pointer" }}>
-                Resend OTP
-              </button>
-            </div>
-          </form>
-        )}
       </div>
-    </div>
+    </main>
   );
 }
-

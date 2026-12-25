@@ -1,24 +1,7 @@
-import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 
 const SESSION_COOKIE = "admin_session";
 const SESSION_EXPIRY_HOURS = 24;
-
-/**
- * Verify a password against the stored admin hash.
- */
-export async function verifyPassword(password: string): Promise<boolean> {
-  const hash = process.env.ADMIN_PASSWORD_HASH;
-  if (!hash) return false;
-  return bcrypt.compare(password, hash);
-}
-
-/**
- * Hash a password using bcrypt.
- */
-export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10);
-}
 
 /**
  * Create a signed session token using HMAC (Web Crypto API).

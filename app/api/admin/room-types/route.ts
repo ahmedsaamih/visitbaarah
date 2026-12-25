@@ -3,7 +3,9 @@ import { db } from "@/db";
 import { roomTypes } from "@/db/schema";
 import { asc, desc, eq } from "drizzle-orm";
 import { verifySession } from "@/lib/auth";
+import { errorResponse, readFields, refreshSite, requireAdmin, uniqueSlug } from "@/lib/admin-crud";
 import {
+  ROOM_TYPE_FIELDS,
   getMaldivianDiscountMap,
   getSeasonalRatesMap,
   normalizeSeasonalRates,
@@ -25,6 +27,7 @@ export async function GET(request: Request) {
     const roomTypeItems = await db.query.roomTypes.findMany({
       where: businessId ? eq(roomTypes.businessId, businessId) : undefined,
       orderBy: [asc(roomTypes.sortOrder), desc(roomTypes.createdAt)],
+      with: { business: true, media: true, rooms: true },
     });
     const ratesByRoomType = await getSeasonalRatesMap(roomTypeItems.map((rt) => rt.id));
     const discountByRoomType = await getMaldivianDiscountMap(roomTypeItems.map((rt) => rt.id));
@@ -41,23 +44,17 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
+    await requireAdmin();
     const data = await request.json();
-    const { seasonalRates, maldivianDiscountPercent, ...roomTypePayload } = data;
-    if (roomTypePayload.businessId !== undefined) {
-      roomTypePayload.businessId = roomTypePayload.businessId ? Number(roomTypePayload.businessId) : null;
-    }
-    const [newItem] = await db.insert(roomTypes).values(roomTypePayload).returning();
-    await saveSeasonalRates(newItem.id, normalizeSeasonalRates(seasonalRates));
-    await saveMaldivianDiscountPercent(newItem.id, maldivianDiscountPercent);
-    return NextResponse.json(newItem);
+    const values = readFields(data, ROOM_TYPE_FIELDS, false);
+    values.slug = await uniqueSlug(roomTypes, String(values.name));
+    const [newItem] = await db.insert(roomTypes).values(values as never).returning();
+    await saveSeasonalRates(newItem.id, normalizeSeasonalRates(data.seasonalRates));
+    await saveMaldivianDiscountPercent(newItem.id, data.maldivianDiscountPercent);
+    refreshSite();
+    return NextResponse.json(newItem, { status: 201 });
   } catch (error) {
-    console.error("[Room Types API] POST Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Room Types API", error);
   }
 }

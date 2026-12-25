@@ -3,101 +3,48 @@ import { db } from "@/db";
 import { roomTypes, rooms, roomAvailability, bookings, media, settings } from "@/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { verifySession } from "@/lib/auth";
+import { AdminInputError, errorResponse, parseId, readFields, refreshSite, requireAdmin } from "@/lib/admin-crud";
 import { revalidateTag } from "next/cache";
 import {
+  ROOM_TYPE_FIELDS,
   getRoomTypeMaldivianDiscountKey,
   getRoomTypeRatesSettingKey,
-  normalizeDiscountPercent,
   normalizeSeasonalRates,
   saveMaldivianDiscountPercent,
   saveSeasonalRates,
 } from "@/lib/room-pricing";
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { id } = await params;
-  const itemId = parseInt(id);
-
-  try {
-    const item = await db.query.roomTypes.findFirst({
-      where: eq(roomTypes.id, itemId),
-    });
-
-    if (!item) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    const ratesRow = await db.query.settings.findFirst({
-      where: eq(settings.key, getRoomTypeRatesSettingKey(itemId)),
-    });
-    const discountRow = await db.query.settings.findFirst({
-      where: eq(settings.key, getRoomTypeMaldivianDiscountKey(itemId)),
-    });
-    return NextResponse.json({
-      ...item,
-      seasonalRates: normalizeSeasonalRates(ratesRow ? safeJsonParse(ratesRow.value) : []),
-      maldivianDiscountPercent: normalizeDiscountPercent(discountRow?.value),
-    });
-  } catch (error) {
-    console.error("[Room Types ID API] GET Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { id } = await params;
-  const itemId = parseInt(id);
-
   try {
+    await requireAdmin();
+    const itemId = parseId((await params).id);
     const data = await request.json();
-    const { seasonalRates, maldivianDiscountPercent, ...payloadWithoutRates } = data;
-    
-    // Sanitize data: Exclude fields that shouldn't be updated and handle type conversion
-    const updateData = { ...payloadWithoutRates } as Record<string, unknown>;
-    delete updateData.id;
-    delete updateData.createdAt;
-    delete updateData.updatedAt;
-    
-    if (updateData.basePrice !== undefined) updateData.basePrice = String(updateData.basePrice);
-    if (updateData.maxGuests !== undefined) updateData.maxGuests = parseInt(String(updateData.maxGuests), 10);
-    if (updateData.sortOrder !== undefined) updateData.sortOrder = parseInt(String(updateData.sortOrder), 10);
+    const values = readFields(data, ROOM_TYPE_FIELDS, true);
 
     const [updatedItem] = await db
       .update(roomTypes)
-      .set({ ...updateData, updatedAt: new Date() })
+      .set({ ...values, updatedAt: new Date() })
       .where(eq(roomTypes.id, itemId))
       .returning();
+    if (!updatedItem) throw new AdminInputError("Not found", 404);
 
-    if (!updatedItem) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // Rooms follow their type when it moves to another property.
+    if (values.businessId !== undefined) {
+      await db.update(rooms).set({ businessId: updatedItem.businessId }).where(eq(rooms.roomTypeId, itemId));
     }
-
-    if (seasonalRates !== undefined) {
-      await saveSeasonalRates(itemId, normalizeSeasonalRates(seasonalRates));
+    if (data.seasonalRates !== undefined) {
+      await saveSeasonalRates(itemId, normalizeSeasonalRates(data.seasonalRates));
     }
-    if (maldivianDiscountPercent !== undefined) {
-      await saveMaldivianDiscountPercent(itemId, maldivianDiscountPercent);
+    if (data.maldivianDiscountPercent !== undefined) {
+      await saveMaldivianDiscountPercent(itemId, data.maldivianDiscountPercent);
     }
-
+    refreshSite();
     return NextResponse.json(updatedItem);
   } catch (error) {
-    console.error("[Room Types ID API] PATCH Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Room Types API", error);
   }
 }
 
@@ -169,13 +116,5 @@ export async function DELETE(
         ? "This room type has existing bookings and cannot be deleted safely. Archive it instead."
         : "Internal server error";
     return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-function safeJsonParse(value: string) {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return [];
   }
 }

@@ -4,7 +4,6 @@ import { cancellationRequests, bookings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { verifySession } from "@/lib/auth";
 import { sendCancellationApprovedEmail, sendCancellationRejectedEmail } from "@/lib/plunk";
-import { checkTransactionalRequestLimit, getTransactionalRetryMessage } from "@/lib/transactional-rate-limit";
 import { sendTelegramNotification } from "@/lib/telegram";
 
 export async function PATCH(
@@ -36,12 +35,11 @@ export async function PATCH(
       return NextResponse.json({ error: "Request already processed" }, { status: 400 });
     }
 
-    if (status === "approved" || status === "rejected") {
-      const action = status === "approved" ? "admin_cancel_approve" : "admin_cancel_reject";
-      const limit = checkTransactionalRequestLimit(action, cancelReq.booking.guestEmail);
-      if (!limit.allowed) {
-        return NextResponse.json({ error: getTransactionalRetryMessage() }, { status: 429 });
-      }
+    if (status !== "approved" && status !== "rejected") {
+      return NextResponse.json({ error: "Unknown decision." }, { status: 400 });
+    }
+    if (status === "rejected" && !String(adminResponse || "").trim()) {
+      return NextResponse.json({ error: "Tell the guest why you can't cancel." }, { status: 400 });
     }
 
     // 2. Update status and Resolve
@@ -68,8 +66,9 @@ export async function PATCH(
     });
 
     // 3. Emails
+    let emailSent = false;
     if (status === "approved") {
-      await sendCancellationApprovedEmail(cancelReq.booking.guestEmail, {
+      emailSent = await sendCancellationApprovedEmail(cancelReq.booking.guestEmail, {
         guestName: cancelReq.booking.guestName,
         referenceId: cancelReq.booking.referenceId,
       });
@@ -80,14 +79,14 @@ export async function PATCH(
         adminResponse,
       });
     } else if (status === "rejected") {
-      await sendCancellationRejectedEmail(cancelReq.booking.guestEmail, {
+      emailSent = await sendCancellationRejectedEmail(cancelReq.booking.guestEmail, {
         guestName: cancelReq.booking.guestName,
         referenceId: cancelReq.booking.referenceId,
         reason: adminResponse,
       });
     }
 
-    return NextResponse.json(updatedReq);
+    return NextResponse.json({ ...updatedReq, emailSent });
   } catch (error) {
     console.error("[Admin Cancellation Update API] Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

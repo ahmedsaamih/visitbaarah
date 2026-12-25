@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { verifyPassword, createSession } from "@/lib/auth";
+import { createSession } from "@/lib/auth";
+import { verifyPassword } from "@/lib/admin-password";
 
 type AttemptState = { count: number; lastFailedAt: number; lockUntil?: number };
 
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
       }
 
       return NextResponse.json(
-        { error: "Invalid password" },
+        { error: "That password isn't right." },
         { status: 401 }
       );
     }

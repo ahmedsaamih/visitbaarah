@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { bookings, rooms, testimonials } from "@/db/schema";
+import { bookings, bookingStatusEnum, rooms, testimonials } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { verifySession } from "@/lib/auth";
 import { sendBookingConfirmedEmail, sendBookingRejectedEmail, sendCheckoutReviewRequestEmail } from "@/lib/plunk";
-import { checkTransactionalRequestLimit, getTransactionalRetryMessage } from "@/lib/transactional-rate-limit";
 import { sendTelegramNotification } from "@/lib/telegram";
 import { findAvailableRoomId } from "@/lib/room-assignment";
 
@@ -33,13 +32,20 @@ export async function PATCH(
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
 
-    const willSendConfirmation = status === "confirmed" && booking.status !== "confirmed";
-    const willSendRejection = status === "rejected" && booking.status !== "rejected";
-    if (willSendConfirmation || willSendRejection) {
-      const action = willSendConfirmation ? "admin_confirm_booking" : "admin_reject_booking";
-      const limit = checkTransactionalRequestLimit(action, booking.guestEmail);
-      if (!limit.allowed) {
-        return NextResponse.json({ error: getTransactionalRetryMessage() }, { status: 429 });
+    if (status !== undefined && !bookingStatusEnum.enumValues.includes(status)) {
+      return NextResponse.json({ error: "Unknown booking status." }, { status: 400 });
+    }
+
+    if (assignedRoomId) {
+      const free = booking.roomTypeId && (await findAvailableRoomId({
+        excludeBookingId: booking.id,
+        roomTypeId: booking.roomTypeId,
+        roomId: Number(assignedRoomId),
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+      }));
+      if (!free) {
+        return NextResponse.json({ error: "That room is already taken on those dates." }, { status: 400 });
       }
     }
 
@@ -52,7 +58,7 @@ export async function PATCH(
         checkOut: booking.checkOut,
       });
       if (!nextAssignedRoomId) {
-        return NextResponse.json({ error: "No available room for selected dates. Please block/adjust booking dates." }, { status: 400 });
+        return NextResponse.json({ error: "No room of this type is free on those dates." }, { status: 400 });
       }
     }
 
@@ -68,6 +74,8 @@ export async function PATCH(
       .where(eq(bookings.id, bookingId))
       .returning();
 
+    // null = no email was due; true/false = whether it went out
+    let emailSent: boolean | null = null;
     const displayName = booking.roomType?.name ?? booking.business?.name ?? "Booking";
 
     if (status === "confirmed" && booking.status !== "confirmed") {
@@ -85,6 +93,7 @@ export async function PATCH(
         checkIn: booking.checkIn,
         checkOut: booking.checkOut,
       });
+      emailSent = sent;
       if (!sent) {
         console.error("[Admin Booking Update API] Confirmation email failed.", { bookingId, referenceId: booking.referenceId });
       }
@@ -103,6 +112,7 @@ export async function PATCH(
         referenceId: booking.referenceId,
         reason: rejectionReason,
       });
+      emailSent = sent;
       if (!sent) {
         console.error("[Admin Booking Update API] Rejection email failed.", { bookingId, referenceId: booking.referenceId });
       }
@@ -167,13 +177,14 @@ export async function PATCH(
           checkIn: booking.checkIn,
           checkOut: booking.checkOut,
         });
+        emailSent = sent;
         if (!sent) {
           console.error("[Admin Booking Update API] Review invitation email failed.", { bookingId, referenceId: booking.referenceId });
         }
       }
     }
 
-    return NextResponse.json(updatedBooking);
+    return NextResponse.json({ ...updatedBooking, emailSent });
   } catch (error) {
     console.error("[Admin Booking Update API] Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

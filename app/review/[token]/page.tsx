@@ -87,12 +87,12 @@ export default function ReviewPage() {
           <div style={{ marginBottom: "18px" }}>
             <div style={{ marginBottom: "10px" }}>
               <Image
-                src="/images/logo.svg"
-                alt="Serene Seaview"
-                width={218}
-                height={54}
+                src="/images/admin-mark.png"
+                alt="Visit Baarah"
+                width={64}
+                height={64}
                 priority
-                style={{ width: "auto", height: "38px" }}
+                style={{ width: "64px", height: "64px" }}
               />
             </div>
             <h1 style={{ marginBottom: "10px", fontSize: "clamp(28px, 5vw, 40px)" }}>Share Your Stay Experience</h1>

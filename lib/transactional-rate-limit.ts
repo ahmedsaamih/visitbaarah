@@ -19,17 +19,17 @@ function cleanupExpired(now: number) {
   }
 }
 
-export function checkTransactionalRequestLimit(action: string, identity: string): LimitResult {
+export function checkTransactionalRequestLimit(action: string, identity: string, windowMs = WINDOW_MS): LimitResult {
   const now = Date.now();
   cleanupExpired(now);
 
   const key = `${normalize(action)}:${normalize(identity)}`;
   const previous = requestMap.get(key);
 
-  if (previous && now - previous < WINDOW_MS) {
+  if (previous && now - previous < windowMs) {
     return {
       allowed: false,
-      retryAfterMs: WINDOW_MS - (now - previous),
+      retryAfterMs: windowMs - (now - previous),
     };
   }
 

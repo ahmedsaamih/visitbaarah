@@ -1,12 +1,34 @@
+import { randomInt } from "node:crypto";
 import { db } from "@/db";
-import { otps } from "@/db/schema";
+import { otps, settings } from "@/db/schema";
 import { eq, and, gt } from "drizzle-orm";
 
 /**
  * Generate a random 6-digit numeric OTP.
  */
 export function generateNumericOTP(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return randomInt(100000, 1000000).toString();
+}
+
+const MAX_ATTEMPTS = 5;
+const attemptsKey = (type: string) => `otp_failed_attempts:${type}`;
+
+async function setFailedAttempts(type: string, attempts: number) {
+  const value = String(attempts);
+  await db
+    .insert(settings)
+    .values({ key: attemptsKey(type), value, group: "security" })
+    .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
+}
+
+/** Count a wrong guess; after a few, throw the code away so it can't be brute-forced. */
+async function registerFailedAttempt(email: string, type: "email_change" | "forgot_password") {
+  const row = await db.query.settings.findFirst({ where: eq(settings.key, attemptsKey(type)) });
+  const attempts = (Number(row?.value) || 0) + 1;
+  await setFailedAttempts(type, attempts);
+  if (attempts >= MAX_ATTEMPTS) {
+    await db.delete(otps).where(and(eq(otps.email, email), eq(otps.type, type)));
+  }
 }
 
 /**
@@ -23,6 +45,7 @@ export async function saveOTP(email: string, code: string, type: "email_change" 
     type,
     expiresAt,
   });
+  await setFailedAttempts(type, 0);
 }
 
 /**
@@ -42,7 +65,10 @@ export async function verifyAndConsumeOTP(email: string, code: string, type: "em
     )
     .limit(1);
 
-  if (!existing) return false;
+  if (!existing) {
+    await registerFailedAttempt(email, type);
+    return false;
+  }
 
   // Consume only OTPs for this specific email/type.
   await db.delete(otps).where(and(eq(otps.email, email), eq(otps.type, type)));

@@ -11,6 +11,7 @@ type AvailabilityEntry = {
   isBlocked: boolean;
   reason: string | null;
   createdAt: Date;
+  booking?: { id: number; referenceId: string; guestName: string };
 };
 
 export async function GET(request: Request) {
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
     }
 
     for (const booking of activeBookings) {
+      const bookingInfo = { id: booking.id, referenceId: booking.referenceId, guestName: booking.guestName };
       const occupiedDates = eachStayDate(booking.checkIn, booking.checkOut);
       for (const date of occupiedDates) {
         if (date < startDate || date > endDate) continue;
@@ -72,6 +74,7 @@ export async function GET(request: Request) {
           mergedByDate.set(date, {
             ...existing,
             isBlocked: true,
+            booking: bookingInfo,
             reason: existing.reason || `Booking ${booking.referenceId}`,
           });
         } else {
@@ -80,6 +83,7 @@ export async function GET(request: Request) {
             roomId: parseInt(roomId),
             date,
             isBlocked: true,
+            booking: bookingInfo,
             reason: `Booking ${booking.referenceId}`,
             createdAt: booking.updatedAt,
           });

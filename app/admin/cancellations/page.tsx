@@ -1,172 +1,83 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { api, fmtMoney, fmtStay, fmtWhen, whatsappLink } from "@/components/admin/client";
+import { Chips, ContactButtons, Empty, Field, ListState, PageHead, Segmented, Sheet, StatusTag, useFeedback, useList } from "@/components/admin/ui";
+import type { Booking } from "@/components/admin/types";
+
+type CancelRequest = {
+  id: number; reason: string; status: "pending" | "approved" | "rejected"; adminResponse: string | null; createdAt: string;
+  booking: Pick<Booking, "referenceId" | "guestName" | "guestEmail" | "guestPhone" | "checkIn" | "checkOut" | "totalAmount">;
+};
 
 export default function AdminCancellations() {
-  const [requests, setRequests] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [activeId, setActiveId] = useState<number | null>(null);
-  const [activeAction, setActiveAction] = useState<"approved" | "rejected" | null>(null);
-  const [responseText, setResponseText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  const fetchRequests = async () => {
-    try {
-      const res = await fetch("/api/admin/cancellations");
-      const data = await res.json();
-      if (res.ok) setRequests(data);
-      else setError(data.error || "Failed to fetch requests");
-    } catch {
-      setError("An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => { fetchRequests(); }, []);
-
-  const openAction = (id: number, action: "approved" | "rejected") => {
-    setActiveId(id);
-    setActiveAction(action);
-    setResponseText("");
-  };
-
-  const cancelAction = () => {
-    setActiveId(null);
-    setActiveAction(null);
-    setResponseText("");
-  };
-
-  const confirmAction = async () => {
-    if (!activeId || !activeAction) return;
-    if (activeAction === "rejected" && !responseText.trim()) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/admin/cancellations/${activeId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: activeAction, adminResponse: responseText }),
-      });
-      if (res.ok) {
-        cancelAction();
-        fetchRequests();
-      } else {
-        alert("Action failed");
-      }
-    } catch {
-      alert("An error occurred");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (loading) return <div>Loading cancellation requests...</div>;
-  if (error) return <div className="card" style={{ color: "var(--admin-error)" }}>{error}</div>;
+  const { items, loading, error, reload } = useList<CancelRequest>("/api/admin/cancellations");
+  const [tab, setTab] = useState<"pending" | "done">("pending");
+  const [open, setOpen] = useState<CancelRequest | null>(null);
+  const match = (r: CancelRequest, t: string) => (t === "pending") === (r.status === "pending");
+  const shown = items.filter((r) => match(r, tab));
 
   return (
-    <div>
-      <div className="title-row">
-        <h1>Cancellation Requests</h1>
-      </div>
+    <>
+      <PageHead title="Cancellations" />
+      <Chips label="Request status" value={tab} onChange={setTab} options={[
+        { key: "pending", label: "To answer", count: items.filter((r) => match(r, "pending")).length },
+        { key: "done", label: "Answered", count: items.filter((r) => match(r, "done")).length },
+      ]} />
+      <ListState loading={loading} error={error} reload={reload} isEmpty={shown.length === 0}
+        empty={<Empty icon="cancel" title={tab === "pending" ? "No requests waiting" : "Nothing answered yet"} />}>
+        <ul className="list">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <button className="row" onClick={() => setOpen(r)}>
+                <span className="body">
+                  <span className="title">{r.booking.guestName}</span>
+                  <span className="meta">{fmtStay(r.booking.checkIn, r.booking.checkOut)}</span>
+                  <span className="meta clamp">{r.reason}</span>
+                </span>
+                <span className="end"><StatusTag status={r.status} label={r.status === "rejected" ? "Kept" : r.status === "pending" ? "To answer" : undefined} /></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ListState>
+      {open && <RequestSheet request={open} onClose={() => setOpen(null)} onDone={async () => { setOpen(null); await reload(); }} />}
+    </>
+  );
+}
 
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Booking REF</th>
-                <th>Guest</th>
-                <th>Reason</th>
-                <th>Requested At</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((req) => (
-                <>
-                  <tr key={req.id}>
-                    <td style={{ fontWeight: "600", fontSize: "12px" }}>{req.booking.referenceId}</td>
-                    <td>{req.booking.guestName}</td>
-                    <td style={{ maxWidth: "300px" }}>{req.reason}</td>
-                    <td>{new Date(req.createdAt).toLocaleString()}</td>
-                    <td>
-                      <span className={`badge badge-${req.status}`}>{req.status}</span>
-                    </td>
-                    <td>
-                      {req.status === "pending" && activeId !== req.id && (
-                        <div style={{ display: "flex", gap: "8px" }}>
-                          <button
-                            onClick={() => openAction(req.id, "approved")}
-                            className="btn btn-primary"
-                            style={{ padding: "4px 12px", fontSize: "12px" }}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            onClick={() => openAction(req.id, "rejected")}
-                            className="btn btn-outline"
-                            style={{ padding: "4px 12px", fontSize: "12px", borderColor: "var(--admin-error)", color: "var(--admin-error)" }}
-                          >
-                            Reject
-                          </button>
-                        </div>
-                      )}
-                      {req.status !== "pending" && (
-                        <div style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>
-                          {req.adminResponse || "No response sent"}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                  {activeId === req.id && (
-                    <tr key={`${req.id}-action`}>
-                      <td colSpan={6} style={{ background: activeAction === "approved" ? "rgba(16,185,129,0.04)" : "rgba(239,68,68,0.04)", borderTop: "none" }}>
-                        <div style={{ padding: "12px 4px", display: "flex", flexDirection: "column", gap: "10px" }}>
-                          <p style={{ fontSize: "13px", fontWeight: 600, color: activeAction === "approved" ? "var(--admin-success)" : "var(--admin-error)", margin: 0 }}>
-                            {activeAction === "approved" ? "Approve cancellation" : "Reject cancellation"} — Ref: {req.booking.referenceId}
-                          </p>
-                          <textarea
-                            value={responseText}
-                            onChange={(e) => setResponseText(e.target.value)}
-                            placeholder={activeAction === "approved" ? "Optional message to guest…" : "Reason for rejection (required)"}
-                            rows={2}
-                            style={{ width: "100%", padding: "8px 12px", border: "1.5px solid var(--admin-border)", borderRadius: "6px", fontSize: "13px", fontFamily: "inherit", resize: "vertical" }}
-                          />
-                          {activeAction === "rejected" && !responseText.trim() && (
-                            <p style={{ fontSize: "12px", color: "var(--admin-error)", margin: 0 }}>A reason is required when rejecting.</p>
-                          )}
-                          <div style={{ display: "flex", gap: "8px" }}>
-                            <button
-                              onClick={confirmAction}
-                              disabled={submitting || (activeAction === "rejected" && !responseText.trim())}
-                              className={`btn ${activeAction === "approved" ? "btn-primary" : "btn-outline"}`}
-                              style={activeAction === "rejected" ? { padding: "6px 16px", fontSize: "13px", borderColor: "var(--admin-error)", color: "var(--admin-error)" } : { padding: "6px 16px", fontSize: "13px" }}
-                            >
-                              {submitting ? "Saving…" : `Confirm ${activeAction}`}
-                            </button>
-                            <button onClick={cancelAction} className="btn btn-outline" style={{ padding: "6px 16px", fontSize: "13px" }}>
-                              Cancel
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </>
-              ))}
-              {requests.length === 0 && (
-                <tr>
-                  <td colSpan={6} style={{ textAlign: "center", padding: "32px", color: "var(--admin-text-light)" }}>
-                    No cancellation requests found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+function RequestSheet({ request: r, onClose, onDone }: { request: CancelRequest; onClose: () => void; onDone: () => Promise<void> }) {
+  const { toast } = useFeedback();
+  const [decision, setDecision] = useState<"approved" | "rejected">("approved");
+  const [message, setMessage] = useState("");
+  const pending = r.status === "pending";
+  const save = async () => {
+    const result = await api<{ emailSent: boolean }>(`/api/admin/cancellations/${r.id}`, "PATCH", { status: decision, adminResponse: message.trim() });
+    const done = decision === "approved" ? "Booking cancelled" : "Booking kept";
+    toast(result.emailSent ? `${done}. Guest emailed.` : `${done}, but the email to the guest wasn't sent.`, !result.emailSent);
+    await onDone();
+  };
+  return (
+    <Sheet title={r.booking.guestName} onClose={onClose} onSubmit={pending ? save : undefined}
+      footer={pending ? <button className={`btn ${decision === "approved" ? "danger-solid" : "primary"}`}>{decision === "approved" ? "Cancel the booking" : "Keep the booking"}</button> : undefined}>
+      <div className="stack">
+        <div className="quote">{r.reason}</div>
+        <ContactButtons phone={r.booking.guestPhone} email={r.booking.guestEmail} whatsapp={r.booking.guestPhone ? whatsappLink(r.booking.guestPhone) : undefined} />
+        <dl className="facts">
+          <div><dt>Stay</dt><dd>{fmtStay(r.booking.checkIn, r.booking.checkOut)}</dd></div>
+          <div><dt>Total</dt><dd>{fmtMoney(r.booking.totalAmount)}</dd></div>
+          <div><dt>Reference</dt><dd>{r.booking.referenceId}</dd></div>
+          <div><dt>Asked</dt><dd>{fmtWhen(r.createdAt)}</dd></div>
+        </dl>
+        {pending ? (
+          <>
+            <Segmented label="Decision" value={decision} onChange={setDecision} options={[{ key: "approved", label: "Allow cancellation" }, { key: "rejected", label: "Decline" }]} />
+            <Field label={decision === "approved" ? "Note for your records" : "Reason, sent to the guest"} optional={decision === "approved"}>
+              {(id) => <textarea id={id} rows={3} required={decision === "rejected"} value={message} onChange={(e) => setMessage(e.target.value)} />}
+            </Field>
+          </>
+        ) : r.adminResponse && <div className="field"><span className="label">Your answer</span><div className="quote">{r.adminResponse}</div></div>}
       </div>
-    </div>
+    </Sheet>
   );
 }

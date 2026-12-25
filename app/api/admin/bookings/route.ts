@@ -22,6 +22,7 @@ export async function GET() {
         assignedRoom: true,
         testimonials: true,
         business: true,
+        addons: true,
       },
     });
     return NextResponse.json(items);
@@ -78,11 +79,15 @@ export async function POST(request: Request) {
         if (!room) {
           return NextResponse.json({ error: "Assigned room does not match selected room type." }, { status: 400 });
         }
+        const free = await findAvailableRoomId({ excludeBookingId: -1, roomTypeId, roomId: assignedRoomId, checkIn, checkOut });
+        if (!free) {
+          return NextResponse.json({ error: `Room ${room.roomNumber} is already taken on those dates.` }, { status: 400 });
+        }
       } else {
         assignedRoomId = await findAvailableRoomId({ excludeBookingId: -1, roomTypeId, checkIn, checkOut });
         if (!assignedRoomId) {
           return NextResponse.json(
-            { error: "No available room for selected dates. Choose a different date range." },
+            { error: "No room of this type is free on those dates." },
             { status: 400 }
           );
         }
@@ -114,7 +119,9 @@ export async function POST(request: Request) {
       })
       .returning();
 
+    let emailSent: boolean | null = null;
     if (sendCustomerEmail) {
+      emailSent = false;
       try {
         const [roomType, assignedRoom, biz] = await Promise.all([
           roomTypeId ? db.query.roomTypes.findFirst({ where: eq(roomTypes.id, roomTypeId) }) : Promise.resolve(null),
@@ -131,6 +138,7 @@ export async function POST(request: Request) {
           checkOut,
         });
 
+        emailSent = sent;
         if (!sent) {
           console.error("[Admin Bookings API] Manual booking confirmation email failed.", {
             referenceId,
@@ -159,7 +167,7 @@ export async function POST(request: Request) {
       console.error("[Admin Bookings API] Manual booking telegram notify error:", telegramError);
     }
 
-    return NextResponse.json(created, { status: 201 });
+    return NextResponse.json({ ...created, emailSent }, { status: 201 });
   } catch (error) {
     console.error("[Admin Bookings API] POST Error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

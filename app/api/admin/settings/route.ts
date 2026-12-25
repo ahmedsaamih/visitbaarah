@@ -1,53 +1,44 @@
 import { NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { ne } from "drizzle-orm";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { verifySession } from "@/lib/auth";
+import { AdminInputError, errorResponse, refreshSite, requireAdmin } from "@/lib/admin-crud";
 
 export async function GET() {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    const items = await db.query.settings.findMany();
-    return NextResponse.json(items);
+    await requireAdmin();
+    const items = await db.query.settings.findMany({ where: ne(settings.group, "pricing") });
+    // Security rows (password hash, code counters) never leave the server, except the recovery email.
+    return NextResponse.json(items.filter((s) => s.group !== "security" || s.key === "admin_recovery_email"));
   } catch (error) {
-    console.error("[Settings API] GET Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Settings API", error);
   }
 }
 
+/** Save several settings at once: { values: { key: value }, group } */
 export async function POST(request: Request) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    const data = await request.json(); // Expected: { key: string, value: string, group?: string }
-    
-    // Check if exists
-    const existing = await db.query.settings.findFirst({
-      where: eq(settings.key, data.key),
-    });
-
-    revalidateTag("homepage", "max");
-    if (existing) {
-      const [updated] = await db
-        .update(settings)
-        .set({ ...data, updatedAt: new Date() })
-        .where(eq(settings.key, data.key))
-        .returning();
-      return NextResponse.json(updated);
-    } else {
-      const [newSetting] = await db.insert(settings).values(data).returning();
-      return NextResponse.json(newSetting);
+    await requireAdmin();
+    const { values, group } = await request.json();
+    const entries = Object.entries((values ?? {}) as Record<string, unknown>);
+    if (entries.length === 0) throw new AdminInputError("Nothing to save.");
+    for (const [key] of entries) {
+      if (!/^(hero|about|dining)_image_url$|^social_[a-z]+_url$|^telegram_[a-z_]+$/.test(key)) {
+        throw new AdminInputError("That setting can't be changed here.");
+      }
     }
+    await db.transaction(async (tx) => {
+      for (const [key, raw] of entries) {
+        const value = String(raw ?? "").trim();
+        await tx
+          .insert(settings)
+          .values({ key, value, group: String(group || "general") })
+          .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt: new Date() } });
+      }
+    });
+    refreshSite();
+    return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[Settings API] POST Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Settings API", error);
   }
 }

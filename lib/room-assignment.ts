@@ -7,11 +7,15 @@ export async function findAvailableRoomId(params: {
   roomTypeId: number;
   checkIn: string;
   checkOut: string;
+  roomId?: number; // only consider this room
 }): Promise<number | null> {
   const { excludeBookingId, roomTypeId, checkIn, checkOut } = params;
 
   const candidateRooms = await db.query.rooms.findMany({
-    where: eq(rooms.roomTypeId, roomTypeId),
+    where: params.roomId
+      ? and(eq(rooms.roomTypeId, roomTypeId), eq(rooms.id, params.roomId))
+      : eq(rooms.roomTypeId, roomTypeId),
+    orderBy: (r, { asc }) => [asc(r.roomNumber)],
   });
   if (candidateRooms.length === 0) return null;
 

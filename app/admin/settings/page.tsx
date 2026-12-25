@@ -1,417 +1,206 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { api, messageOf } from "@/components/admin/client";
+import { WidePhoto } from "@/components/admin/MediaManager";
+import { Field, ListState, PageHead, PasswordInput, Sheet, Switch, useFeedback, useList } from "@/components/admin/ui";
+
+type Setting = { key: string; value: string; group: string };
+type Values = Record<string, string>;
+
+const PHOTOS = [
+  { key: "hero_image_url", label: "Top of the homepage" },
+  { key: "about_image_url", label: "Our story" },
+  { key: "dining_image_url", label: "Food section" },
+];
+const SOCIAL = [
+  { key: "social_instagram_url", label: "Instagram" },
+  { key: "social_facebook_url", label: "Facebook" },
+  { key: "social_tiktok_url", label: "TikTok" },
+];
 
 export default function AdminSettings() {
-  const [items, setItems] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [testingTelegram, setTestingTelegram] = useState(false);
-  const [telegramChatIdInput, setTelegramChatIdInput] = useState("");
-  const [telegramEnabledInput, setTelegramEnabledInput] = useState("false");
-  const [telegramFailureEmailInput, setTelegramFailureEmailInput] = useState("");
-  const [instagramUrlInput, setInstagramUrlInput] = useState("");
-  const [facebookUrlInput, setFacebookUrlInput] = useState("");
-  const [tiktokUrlInput, setTiktokUrlInput] = useState("");
-  const [vkUrlInput, setVkUrlInput] = useState("");
-  const [uploadState, setUploadState] = useState<Record<string, "idle" | "optimizing" | "uploading" | "done">>({
-    hero_image_url: "idle",
-    about_image_url: "idle",
-    dining_image_url: "idle",
-  });
-
-  const fetchItems = async () => {
-    try {
-      const res = await fetch("/api/admin/settings");
-      const data = await res.ok ? await res.json() : [];
-      setItems(data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchItems();
-  }, []);
-
-  const handleChange = (key: string, value: string) => {
-    setItems(items.map(item => item.key === key ? { ...item, value } : item));
-  };
-
-  const handleSave = async (item: any) => {
-    setSaving(true);
-    try {
-      const res = await fetch("/api/admin/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(item),
-      });
-      if (!res.ok) alert("Save failed for " + item.key);
-    } catch (err) {
-      alert("Error saving");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const upsertSetting = async (key: string, value: string, group = "notifications") => {
-    handleChange(key, value);
-    await handleSave({ key, value, group });
-    await fetchItems();
-  };
-
-  const getUploadState = (key: string) => uploadState[key] || "idle";
-
-  const setUploadStateFor = (key: string, state: "idle" | "optimizing" | "uploading" | "done") => {
-    setUploadState((prev) => ({ ...prev, [key]: state }));
-  };
-
-  const handleSettingImageUpload = async (settingKey: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploadStateFor(settingKey, "optimizing");
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("entityType", "settings");
-    formData.append("type", "image");
-
-    // Simulate "optimizing" hint before hitting the API
-    setTimeout(async () => {
-      setUploadStateFor(settingKey, "uploading");
-      try {
-        const res = await fetch("/api/admin/media/upload", {
-          method: "POST",
-          body: formData,
-        });
-        const data = await res.json();
-        if (res.ok) {
-          handleChange(settingKey, data.url);
-          await handleSave({ key: settingKey, value: data.url, group: "general" });
-          setUploadStateFor(settingKey, "done");
-          setTimeout(() => setUploadStateFor(settingKey, "idle"), 2000);
-        } else {
-          alert("Image upload failed");
-          setUploadStateFor(settingKey, "idle");
-        }
-      } catch (err) {
-        alert("Error uploading");
-        setUploadStateFor(settingKey, "idle");
-      }
-    }, 1000);
-  };
-
-  const [otpStep, setOtpStep] = useState<"idle" | "verify">("idle");
-  const [newEmail, setNewEmail] = useState("");
-  const [otp, setOtp] = useState("");
-  const telegramChatId = items.find(i => i.key === "telegram_chat_id")?.value || "";
-  const telegramEnabled = items.find(i => i.key === "telegram_notifications_enabled")?.value || "false";
-  const telegramFailureEmail = items.find(i => i.key === "telegram_failure_alert_email")?.value || "";
-  const instagramUrl = items.find(i => i.key === "social_instagram_url")?.value || "";
-  const facebookUrl = items.find(i => i.key === "social_facebook_url")?.value || "";
-  const tiktokUrl = items.find(i => i.key === "social_tiktok_url")?.value || "";
-  const vkUrl = items.find(i => i.key === "social_vk_url")?.value || "";
-
-  useEffect(() => {
-    setTelegramChatIdInput(telegramChatId);
-    setTelegramEnabledInput(telegramEnabled);
-    setTelegramFailureEmailInput(telegramFailureEmail);
-    setInstagramUrlInput(instagramUrl);
-    setFacebookUrlInput(facebookUrl);
-    setTiktokUrlInput(tiktokUrl);
-    setVkUrlInput(vkUrl);
-  }, [telegramChatId, telegramEnabled, telegramFailureEmail, instagramUrl, facebookUrl, tiktokUrl, vkUrl]);
-
-  const handleSendEmailOtp = async () => {
-    if (!newEmail) return;
-    setSaving(true);
-    try {
-      const res = await fetch("/api/admin/auth/otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: newEmail, type: "email_change" }),
-      });
-      if (res.ok) {
-        setOtpStep("verify");
-      } else {
-        alert("Failed to send OTP");
-      }
-    } catch (err) {
-      alert("Error occurred");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleVerifyEmail = async () => {
-    setSaving(true);
-    try {
-      const res = await fetch("/api/admin/auth/change-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: newEmail, code: otp }),
-      });
-      if (res.ok) {
-        alert("Recovery email updated!");
-        setOtpStep("idle");
-        setNewEmail("");
-        setOtp("");
-        fetchItems();
-      } else {
-        alert("Verification failed");
-      }
-    } catch (err) {
-      alert("Error occurred");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) return <div>Loading...</div>;
-
-  const groups = items.reduce((acc: any, item: any) => {
-    const g = item.group || "general";
-    if (!acc[g]) acc[g] = [];
-    acc[g].push(item);
-    return acc;
-  }, {});
-
+  const { items, loading, error, reload } = useList<Setting>("/api/admin/settings");
+  const saved: Values = Object.fromEntries(items.map((s) => [s.key, s.value]));
   return (
-    <div>
-      <div className="title-row">
-        <h1>Global Settings</h1>
+    <>
+      <PageHead title="Settings" />
+      <ListState loading={loading} error={error} reload={reload} isEmpty={false} empty={null}>
+        <Photos saved={saved} reload={reload} />
+        <Social saved={saved} reload={reload} />
+        <Telegram saved={saved} reload={reload} />
+        <Security saved={saved} reload={reload} />
+      </ListState>
+    </>
+  );
+}
+
+type Part = { saved: Values; reload: () => Promise<void> };
+const save = (values: Values, group: string) => api("/api/admin/settings", "POST", { values, group });
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="group"><div className="group-head"><h2>{title}</h2></div><div className="panel pad">{children}</div></section>;
+}
+
+/** Edits a group of values and saves them together; the button wakes up once something changed. */
+function useGroup(saved: Values, defaults: Values, group: string, reload: () => Promise<void>) {
+  const { toast } = useFeedback();
+  const initial = Object.fromEntries(Object.entries(defaults).map(([k, d]) => [k, saved[k] ?? d]));
+  const [edits, setEdits] = useState<Values>({});
+  const [busy, setBusy] = useState(false);
+  const values = { ...initial, ...edits };
+  const changed = Object.keys(values).some((k) => values[k] !== initial[k]);
+  return {
+    values, changed, busy,
+    set: (key: string, value: string) => setEdits((e) => ({ ...e, [key]: value })),
+    submit: async (e: FormEvent) => {
+      e.preventDefault();
+      setBusy(true);
+      try {
+        await save(values, group);
+        await reload();
+        setEdits({});
+        toast("Saved");
+      } catch (err) {
+        toast(messageOf(err), true);
+      } finally {
+        setBusy(false);
+      }
+    },
+  };
+}
+
+function Photos({ saved, reload }: Part) {
+  const { toast } = useFeedback();
+  const change = async (key: string, url: string) => {
+    try {
+      await save({ [key]: url }, "general");
+      await reload();
+      toast("Photo changed");
+    } catch (err) {
+      toast(messageOf(err), true);
+    }
+  };
+  return (
+    <Section title="Homepage photos">
+      <div className="fields two three">
+        {PHOTOS.map((p) => (
+          <div key={p.key} className="field">
+            <span className="label">{p.label}</span>
+            <WidePhoto label={p.label} url={saved[p.key] || "/images/hero.png"} entityType="settings" onChange={(url) => void change(p.key, url)} />
+          </div>
+        ))}
       </div>
+    </Section>
+  );
+}
 
-      {/* Hero Image Setting */}
-      <div className="card">
-        <h2 style={{ borderBottom: "1px solid var(--admin-border)", paddingBottom: "12px", marginBottom: "20px" }}>Homepage Visuals</h2>
-        <div style={{ display: "flex", gap: "32px", alignItems: "start" }}>
-          <div style={{ width: "300px", aspectRatio: "16/9", borderRadius: "12px", overflow: "hidden", background: "#000", flexShrink: 0 }}>
-            <img 
-              src={items.find(i => i.key === "hero_image_url")?.value || "/images/hero.png"} 
-              alt="Hero Preview" 
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-            />
-          </div>
-          <div>
-            <label className="btn btn-primary" style={{ cursor: "pointer" }}>
-              {getUploadState("hero_image_url") === "idle" ? "Change Hero Image" : 
-               getUploadState("hero_image_url") === "optimizing" ? "Optimizing..." : 
-               getUploadState("hero_image_url") === "uploading" ? "Uploading..." : "Done ✓"}
-              <input type="file" onChange={(e) => handleSettingImageUpload("hero_image_url", e)} style={{ display: "none" }} accept="image/*" disabled={getUploadState("hero_image_url") !== "idle"} />
-            </label>
-            <p style={{ marginTop: "12px", fontSize: "13px", color: "var(--admin-text-light)" }}>
-              Optimization hint: Images are automatically compressed to WebP/JPEG for fast loading.
-            </p>
-          </div>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "20px", marginTop: "24px" }}>
-          {[
-            { key: "about_image_url", label: "Our Story Image" },
-            { key: "dining_image_url", label: "Culinary Delights Image" },
-          ].map((imageSetting) => (
-            <div key={imageSetting.key} style={{ border: "1px solid var(--admin-border)", borderRadius: "10px", padding: "14px" }}>
-              <div style={{ fontWeight: 600, marginBottom: "10px" }}>{imageSetting.label}</div>
-              <div style={{ width: "100%", aspectRatio: "16/10", borderRadius: "10px", overflow: "hidden", background: "#0f172a", marginBottom: "10px" }}>
-                <img
-                  src={items.find(i => i.key === imageSetting.key)?.value || "/images/hero.png"}
-                  alt={imageSetting.label}
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              </div>
-              <label className="btn btn-outline" style={{ cursor: "pointer", width: "100%", textAlign: "center" }}>
-                {getUploadState(imageSetting.key) === "idle" ? "Upload" :
-                  getUploadState(imageSetting.key) === "optimizing" ? "Optimizing..." :
-                  getUploadState(imageSetting.key) === "uploading" ? "Uploading..." : "Done ✓"}
-                <input
-                  type="file"
-                  onChange={(e) => handleSettingImageUpload(imageSetting.key, e)}
-                  style={{ display: "none" }}
-                  accept="image/*"
-                  disabled={getUploadState(imageSetting.key) !== "idle"}
-                />
-              </label>
-            </div>
-          ))}
-        </div>
-      </div>
+function Social({ saved, reload }: Part) {
+  const form = useGroup(saved, Object.fromEntries(SOCIAL.map((s) => [s.key, ""])), "social", reload);
+  return (
+    <Section title="Social links">
+      <form className="fields" onSubmit={form.submit}>
+        {SOCIAL.map((s) => <Field key={s.key} label={s.label} optional>{(id) => <input id={id} type="url" placeholder="https://" value={form.values[s.key]} onChange={(e) => form.set(s.key, e.target.value)} />}</Field>)}
+        <button className="btn primary" disabled={!form.changed || form.busy}>Save links</button>
+      </form>
+    </Section>
+  );
+}
 
-      {/* Security Section */}
-      <div className="card">
-        <h2 style={{ borderBottom: "1px solid var(--admin-border)", paddingBottom: "12px", marginBottom: "20px" }}>Security & Recovery</h2>
-        <div className="form-group">
-          <label>Admin Recovery Email</label>
-          <div style={{ display: "flex", gap: "12px" }}>
-            <input 
-              type="text" 
-              value={items.find(i => i.key === "admin_recovery_email")?.value || "Not set"} 
-              readOnly 
-              style={{ background: "#f1f5f9" }}
-            />
-            <button onClick={() => setOtpStep("verify")} className="btn btn-outline">Change</button>
-          </div>
-        </div>
-
-        {otpStep === "verify" && (
-          <div style={{ background: "#f8fafc", padding: "24px", borderRadius: "8px", marginTop: "16px" }}>
-            <h3>Change Recovery Email</h3>
-            <div className="form-group" style={{ marginTop: "16px" }}>
-              <label>New Email Address</label>
-              <input type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} placeholder="new@example.com" />
-            </div>
-            <button onClick={handleSendEmailOtp} className="btn btn-primary" disabled={saving}>Send OTP to New Email</button>
-            
-            <div className="form-group" style={{ marginTop: "20px" }}>
-              <label>Verification Code (OTP)</label>
-              <input type="text" maxLength={6} value={otp} onChange={e => setOtp(e.target.value)} placeholder="123456" />
-            </div>
-            <div style={{ display: "flex", gap: "12px" }}>
-              <button onClick={handleVerifyEmail} className="btn btn-primary" disabled={saving}>Verify & Update</button>
-              <button onClick={() => setOtpStep("idle")} className="btn btn-outline">Cancel</button>
-            </div>
-          </div>
+function Telegram({ saved, reload }: Part) {
+  const { toast } = useFeedback();
+  const form = useGroup(saved, { telegram_notifications_enabled: "false", telegram_chat_id: "", telegram_failure_alert_email: "" }, "notifications", reload);
+  const [testing, setTesting] = useState(false);
+  const on = form.values.telegram_notifications_enabled === "true";
+  const test = async () => {
+    setTesting(true);
+    try {
+      await api("/api/admin/notifications/telegram/test", "POST");
+      toast("Test message sent");
+    } catch (err) {
+      const reason = messageOf(err);
+      toast(reason.includes("TELEGRAM_BOT_TOKEN") ? "Telegram isn't connected: the bot token is missing in Vercel." : reason, true);
+    } finally {
+      setTesting(false);
+    }
+  };
+  return (
+    <Section title="Telegram alerts">
+      <form className="fields" onSubmit={form.submit}>
+        <Switch label="Send alerts for bookings and inquiries" checked={on} onChange={(v) => form.set("telegram_notifications_enabled", String(v))} />
+        {on && (
+          <>
+            <Field label="Chat ID" hint="The number of the chat or group, not the bot's name.">{(id) => <input id={id} required pattern="-?[0-9]+" placeholder="-1001234567890" value={form.values.telegram_chat_id} onChange={(e) => form.set("telegram_chat_id", e.target.value)} />}</Field>
+            <Field label="Email me if Telegram fails" optional>{(id) => <input id={id} type="email" value={form.values.telegram_failure_alert_email} onChange={(e) => form.set("telegram_failure_alert_email", e.target.value)} />}</Field>
+          </>
         )}
+        <div className="contact">
+          <button type="button" className="btn" disabled={testing || form.changed || !on} onClick={test}>Send a test</button>
+          <button className="btn primary" disabled={!form.changed || form.busy}>Save alerts</button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function Security({ saved, reload }: Part) {
+  const [open, setOpen] = useState<"password" | "email" | null>(null);
+  return (
+    <Section title="Login">
+      <dl className="facts">
+        <div style={{ alignItems: "center" }}><dt>Password</dt><dd><button className="btn" onClick={() => setOpen("password")}>Change</button></dd></div>
+        <div style={{ alignItems: "center", borderBottom: 0 }}>
+          <dt>Recovery email<br /><span className="small" style={{ overflowWrap: "anywhere" }}>{saved.admin_recovery_email || "Not set"}</span></dt>
+          <dd><button className="btn" onClick={() => setOpen("email")}>{saved.admin_recovery_email ? "Change" : "Add"}</button></dd>
+        </div>
+      </dl>
+      {open === "password" && <PasswordSheet onClose={() => setOpen(null)} />}
+      {open === "email" && <EmailSheet onClose={() => setOpen(null)} onDone={async () => { setOpen(null); await reload(); }} />}
+    </Section>
+  );
+}
+
+function PasswordSheet({ onClose }: { onClose: () => void }) {
+  const { toast } = useFeedback();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const submit = async () => {
+    await api("/api/admin/auth/change-password", "POST", { currentPassword: current, newPassword: next });
+    toast("Password changed");
+    onClose();
+  };
+  return (
+    <Sheet title="Change password" onClose={onClose} onSubmit={submit} footer={<button className="btn primary">Change password</button>}>
+      <div className="fields">
+        <Field label="Current password">{(id) => <PasswordInput id={id} value={current} onChange={setCurrent} autoComplete="current-password" />}</Field>
+        <Field label="New password" hint="At least 10 characters.">{(id) => <PasswordInput id={id} value={next} onChange={setNext} autoComplete="new-password" minLength={10} />}</Field>
       </div>
+    </Sheet>
+  );
+}
 
-      {/* Telegram Notifications */}
-      <div className="card">
-        <h2 style={{ borderBottom: "1px solid var(--admin-border)", paddingBottom: "12px", marginBottom: "20px" }}>Telegram Notifications</h2>
-        <div className="form-group">
-          <label>Telegram Chat ID</label>
-          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-            <input
-              type="text"
-              value={telegramChatIdInput}
-              placeholder="-1001234567890"
-              onChange={(e) => setTelegramChatIdInput(e.target.value)}
-              style={{ minWidth: "280px", flex: 1 }}
-            />
-            <button
-              onClick={() => upsertSetting("telegram_chat_id", telegramChatIdInput.trim(), "notifications")}
-              className="btn btn-outline"
-              disabled={saving}
-            >
-              Save
-            </button>
-          </div>
-          <p style={{ marginTop: "8px", fontSize: "12px", color: "var(--admin-text-light)" }}>
-            Use the numeric chat ID of the receiving user/group (not bot username).
-          </p>
-        </div>
-
-        <div className="form-group">
-          <label>Enable Telegram Notifications</label>
-          <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
-            <select
-              value={telegramEnabledInput}
-              onChange={(e) => {
-                setTelegramEnabledInput(e.target.value);
-                upsertSetting("telegram_notifications_enabled", e.target.value, "notifications");
-              }}
-              style={{ maxWidth: "180px" }}
-            >
-              <option value="true">Enabled</option>
-              <option value="false">Disabled</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="form-group">
-          <label>Telegram Failure Alert Email (optional)</label>
-          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-            <input
-              type="email"
-              value={telegramFailureEmailInput}
-              placeholder="fallback-alerts@example.com"
-              onChange={(e) => setTelegramFailureEmailInput(e.target.value)}
-              style={{ minWidth: "280px", flex: 1 }}
-            />
-            <button
-              onClick={() => upsertSetting("telegram_failure_alert_email", telegramFailureEmailInput.trim(), "notifications")}
-              className="btn btn-outline"
-              disabled={saving}
-            >
-              Save
-            </button>
-          </div>
-        </div>
-
-        <button
-          className="btn btn-primary"
-          disabled={testingTelegram}
-          onClick={async () => {
-            setTestingTelegram(true);
-            try {
-              const res = await fetch("/api/admin/notifications/telegram/test", { method: "POST" });
-              const data = await res.json();
-              if (!res.ok) {
-                alert(data.error || "Telegram test failed");
-              } else {
-                alert("Test message sent to Telegram.");
-              }
-            } finally {
-              setTestingTelegram(false);
-            }
-          }}
-        >
-          {testingTelegram ? "Sending Test..." : "Send Test Telegram"}
-        </button>
+function EmailSheet({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<void> }) {
+  const { toast } = useFeedback();
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const submit = async () => {
+    if (!sent) {
+      await api("/api/admin/auth/otp", "POST", { email, type: "email_change" });
+      setSent(true);
+      return;
+    }
+    await api("/api/admin/auth/change-email", "POST", { email, code });
+    toast("Recovery email saved");
+    await onDone();
+  };
+  return (
+    <Sheet title="Recovery email" onClose={onClose} onSubmit={submit} footer={<button className="btn primary">{sent ? "Confirm code" : "Send code"}</button>}>
+      <div className="fields">
+        <Field label="New email">{(id) => <input id={id} type="email" required autoComplete="email" disabled={sent} value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+        {sent && <Field label="Code" hint={`Sent to ${email}. It works for 15 minutes.`}>{(id) => <input id={id} required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} autoFocus value={code} onChange={(e) => setCode(e.target.value)} />}</Field>}
+        {sent && <button type="button" className="btn" onClick={() => { setSent(false); setCode(""); }}>Use a different email</button>}
       </div>
-
-      {/* Social Links */}
-      <div className="card">
-        <h2 style={{ borderBottom: "1px solid var(--admin-border)", paddingBottom: "12px", marginBottom: "20px" }}>Footer Social Links</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "16px" }}>
-          {[
-            { key: "social_instagram_url", label: "Instagram URL", value: instagramUrlInput, setValue: setInstagramUrlInput },
-            { key: "social_facebook_url", label: "Facebook URL", value: facebookUrlInput, setValue: setFacebookUrlInput },
-            { key: "social_tiktok_url", label: "TikTok URL", value: tiktokUrlInput, setValue: setTiktokUrlInput },
-            { key: "social_vk_url", label: "VK URL", value: vkUrlInput, setValue: setVkUrlInput },
-          ].map((item) => (
-            <div key={item.key} className="form-group" style={{ marginBottom: 0 }}>
-              <label>{item.label}</label>
-              <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
-                <input
-                  type="url"
-                  placeholder="https://..."
-                  value={item.value}
-                  onChange={(e) => item.setValue(e.target.value)}
-                  style={{ minWidth: "280px", flex: 1 }}
-                />
-                <button
-                  onClick={() => upsertSetting(item.key, item.value.trim(), "general")}
-                  className="btn btn-outline"
-                  disabled={saving}
-                >
-                  Save
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Rest of Settings */}
-      {Object.keys(groups).filter(g => g !== "security" && g !== "notifications" && g !== "pricing").sort().map((groupName) => (
-        <div key={groupName} className="card">
-          <h2 style={{ textTransform: "capitalize", borderBottom: "1px solid var(--admin-border)", paddingBottom: "12px", marginBottom: "20px" }}>
-            {groupName} Settings
-          </h2>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: "20px" }}>
-            {groups[groupName].map((item: any) => (
-              <div key={item.key} className="form-group" style={{ marginBottom: 0 }}>
-                <label style={{ textTransform: "capitalize" }}>{item.key.replace(/_/g, " ")}</label>
-                <div style={{ display: "flex", gap: "12px" }}>
-                  <input type="text" value={item.value} onChange={e => handleChange(item.key, e.target.value)} />
-                  <button onClick={() => handleSave(item)} className="btn btn-outline" disabled={saving}>Save</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
+    </Sheet>
   );
 }

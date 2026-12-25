@@ -1,100 +1,14 @@
-import { NextResponse } from "next/server";
-import { db } from "@/db";
-import { rooms } from "@/db/schema";
-import { eq } from "drizzle-orm";
-import { verifySession } from "@/lib/auth";
+import { errorResponse, requireAdmin } from "@/lib/admin-crud";
+import { roomsCrud } from "@/lib/admin-resources";
+import { withRoomProperty } from "@/lib/room-property";
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export const { DELETE } = roomsCrud;
 
-  const { id } = await params;
-  const itemId = parseInt(id);
-
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const item = await db.query.rooms.findFirst({
-      where: eq(rooms.id, itemId),
-      with: {
-        roomType: true,
-      },
-    });
-
-    if (!item) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    return NextResponse.json(item);
+    await requireAdmin();
+    return await roomsCrud.PATCH(await withRoomProperty(request), context);
   } catch (error) {
-    console.error("[Rooms ID API] GET Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { id } = await params;
-  const itemId = parseInt(id);
-
-  try {
-    const data = await request.json();
-    
-    // Sanitize data: Exclude fields that shouldn't be updated
-    const { id: _, createdAt: __, ...updateData } = data;
-
-    const [updatedItem] = await db
-      .update(rooms)
-      .set(updateData)
-      .where(eq(rooms.id, itemId))
-      .returning();
-
-    if (!updatedItem) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    return NextResponse.json(updatedItem);
-  } catch (error) {
-    console.error("[Rooms ID API] PATCH Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { id } = await params;
-  const itemId = parseInt(id);
-
-  try {
-    const [deletedItem] = await db
-      .delete(rooms)
-      .where(eq(rooms.id, itemId))
-      .returning();
-
-    if (!deletedItem) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("[Rooms ID API] DELETE Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Rooms API", error);
   }
 }

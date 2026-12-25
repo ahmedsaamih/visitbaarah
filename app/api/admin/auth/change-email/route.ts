@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { settings } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import { verifySession } from "@/lib/auth";
 import { verifyAndConsumeOTP } from "@/lib/otp";
 
@@ -26,7 +25,7 @@ export async function POST(request: Request) {
     // 1. Verify OTP
     const isValid = await verifyAndConsumeOTP(normalizedEmail, code, "email_change");
     if (!isValid) {
-      return NextResponse.json({ error: "Invalid or expired OTP" }, { status: 400 });
+      return NextResponse.json({ error: "That code is wrong or has expired." }, { status: 400 });
     }
 
     // 2. Update Setting

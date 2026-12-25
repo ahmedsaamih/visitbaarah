@@ -4,7 +4,8 @@ import { settings } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { generateNumericOTP, saveOTP } from "@/lib/otp";
 import { sendOTPEmail } from "@/lib/plunk";
-import { checkTransactionalRequestLimit, getTransactionalRetryMessage } from "@/lib/transactional-rate-limit";
+import { checkTransactionalRequestLimit } from "@/lib/transactional-rate-limit";
+import { verifySession } from "@/lib/auth";
 
 type OTPRequestType = "forgot_password" | "email_change";
 
@@ -25,6 +26,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
     }
 
+    // Changing the recovery email is only for someone already logged in.
+    if (type === "email_change" && !(await verifySession())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     // 1. Verify if it's a forgot_password request
     if (type === "forgot_password") {
       const recoveryEmailSetting = await db.query.settings.findFirst({
@@ -37,9 +43,9 @@ export async function POST(request: Request) {
     }
 
     // 2. Generate and Save OTP
-    const limit = checkTransactionalRequestLimit(`otp_${type}`, normalizedEmail);
+    const limit = checkTransactionalRequestLimit(`otp_${type}`, normalizedEmail, 60 * 1000);
     if (!limit.allowed) {
-      return NextResponse.json({ error: getTransactionalRetryMessage() }, { status: 429 });
+      return NextResponse.json({ error: "Please wait a minute before asking for another code." }, { status: 429 });
     }
 
     const code = generateNumericOTP();
@@ -48,7 +54,7 @@ export async function POST(request: Request) {
     // 3. Send Branded Email via Plunk
     const sent = await sendOTPEmail(normalizedEmail, { code, type });
     if (!sent) {
-      return NextResponse.json({ error: "Failed to send OTP email" }, { status: 502 });
+      return NextResponse.json({ error: "The code couldn't be emailed. Check that email sending is set up." }, { status: 502 });
     }
 
     return NextResponse.json({ success: true, message: "OTP sent successfully" });

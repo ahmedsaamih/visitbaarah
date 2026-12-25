@@ -2,48 +2,32 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { testimonials } from "@/db/schema";
 import { desc } from "drizzle-orm";
-import { verifySession } from "@/lib/auth";
-import { revalidateTag } from "next/cache";
+import { errorResponse, refreshSite, requireAdmin } from "@/lib/admin-crud";
+import { clearFeatured, readReview } from "@/lib/reviews";
 
 export async function GET() {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
+    await requireAdmin();
     const items = await db.query.testimonials.findMany({
       orderBy: [desc(testimonials.createdAt)],
-      with: {
-        booking: true,
-      },
+      with: { booking: { columns: { id: true, referenceId: true } } },
+      columns: { reviewToken: false },
     });
     return NextResponse.json(items);
   } catch (error) {
-    console.error("[Testimonials API] GET Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Testimonials API", error);
   }
 }
 
 export async function POST(request: Request) {
-  const isAdmin = await verifySession();
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    const data = await request.json();
-    const [newItem] = await db
-      .insert(testimonials)
-      .values({
-        ...data,
-        reviewStatus: data.reviewStatus || "approved",
-      })
-      .returning();
-    revalidateTag("homepage", "max");
-    return NextResponse.json(newItem);
+    await requireAdmin();
+    const values = readReview(await request.json(), false);
+    if (values.isFeatured) await clearFeatured();
+    const [created] = await db.insert(testimonials).values(values as never).returning();
+    refreshSite();
+    return NextResponse.json(created, { status: 201 });
   } catch (error) {
-    console.error("[Testimonials API] POST Error:", error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return errorResponse("Testimonials API", error);
   }
 }

@@ -1,737 +1,315 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { api, fmtDay, fmtMoney, fmtStay, fmtWhen, messageOf, nightsBetween, parseDay, toDay, todayInMaldives, whatsappLink } from "@/components/admin/client";
+import Icon from "@/components/admin/icons";
+import { AddButton, Chips, ContactButtons, Empty, Field, ListState, PageHead, SearchBox, Sheet, StatusTag, Switch, useFeedback, useList } from "@/components/admin/ui";
+import type { Booking, BookingStatus, Business, Room, RoomType } from "@/components/admin/types";
 
-type BookingRow = {
-  id: number;
-  referenceId: string;
-  guestName: string;
-  guestEmail: string;
-  checkIn: string;
-  checkOut: string;
-  createdAt?: string;
-  totalAmount: string;
-  status: string;
-  adminNotes?: string | null;
-  roomType?: { name?: string | null } | null;
-  business?: { id: number; name: string } | null;
-  testimonials?: ReviewEntry[];
-};
-
-type RoomTypeOption = {
-  id: number;
-  name: string;
-};
-
-type RoomOption = {
-  id: number;
-  roomNumber: string;
-  roomTypeId: number;
-};
-
-type BusinessOption = {
-  id: number;
-  name: string;
-  businessType: string;
-};
-
-type ReviewEntry = {
-  id: number;
-  guestName: string;
-  guestCountry?: string | null;
-  rating: number;
-  content: string;
-  reviewStatus: "pending" | "submitted" | "approved" | "rejected";
-  bookingReferenceId?: string;
-};
+type TabKey = BookingStatus | "closed" | "all";
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "pending", label: "To confirm" },
+  { key: "confirmed", label: "Upcoming" },
+  { key: "checked_in", label: "Staying" },
+  { key: "checked_out", label: "Past" },
+  { key: "closed", label: "Cancelled" },
+  { key: "all", label: "All" },
+];
+const inTab = (b: Booking, tab: TabKey) =>
+  tab === "all" || (tab === "closed" ? b.status === "cancelled" || b.status === "rejected" : b.status === tab);
+const isManual = (b: Booking) => b.adminNotes === "Manual booking created by admin";
+const placeOf = (b: Booking) => [b.business?.name, b.assignedRoom ? `Room ${b.assignedRoom.roomNumber}` : b.roomType?.name].filter(Boolean).join(", ");
 
 export default function AdminBookings() {
-  const [bookings, setBookings] = useState<BookingRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [reviewModalOpen, setReviewModalOpen] = useState(false);
-  const [activeReview, setActiveReview] = useState<ReviewEntry | null>(null);
-  const [savingReview, setSavingReview] = useState(false);
-  const [creatingBooking, setCreatingBooking] = useState(false);
-  const [createError, setCreateError] = useState("");
-  const [createSuccess, setCreateSuccess] = useState("");
-  const [roomTypes, setRoomTypes] = useState<RoomTypeOption[]>([]);
-  const [rooms, setRooms] = useState<RoomOption[]>([]);
-  const [businessOptions, setBusinessOptions] = useState<BusinessOption[]>([]);
-  const [filterPreset, setFilterPreset] = useState<"all" | "month" | "year" | "custom">("month");
-  const [filterStartDate, setFilterStartDate] = useState(() => {
-    const now = new Date();
-    return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
-  });
-  const [filterEndDate, setFilterEndDate] = useState(() => {
-    const now = new Date();
-    return formatLocalDate(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-  });
-  const [manualForm, setManualForm] = useState({
-    guestName: "",
-    guestEmail: "",
-    guestPhone: "",
-    guestCountry: "",
-    businessId: "",
-    roomTypeId: "",
-    assignedRoomId: "",
-    checkIn: "",
-    checkOut: "",
-    numGuests: "2",
-    numRooms: "1",
-    totalAmount: "",
-    specialRequests: "",
-    sendCustomerEmail: false,
-  });
+  return <Suspense><Bookings /></Suspense>;
+}
 
-  const fetchBookings = async () => {
-    try {
-      const res = await fetch("/api/admin/bookings", { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok) {
-        setBookings(data);
-      } else {
-        setError(data.error || "Failed to fetch bookings");
-      }
-    } catch {
-      setError("An error occurred");
-    } finally {
-      setLoading(false);
-    }
-  };
+function Bookings() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const { items, loading, error, reload } = useList<Booking>("/api/admin/bookings");
+  const [pickedTab, setTab] = useState<TabKey | null>(() => TABS.find((t) => t.key === params.get("status"))?.key ?? null);
+  const [search, setSearch] = useState("");
+  const [range, setRange] = useState({ from: "", to: "" });
+  const [openId, setOpenId] = useState<number | null>(() => Number(params.get("id")) || null);
+  const [creating, setCreating] = useState(params.get("new") === "1");
+  const [filtering, setFiltering] = useState(false);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void fetchBookings();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const applyFilterPreset = (preset: "all" | "month" | "year" | "custom") => {
-    setFilterPreset(preset);
-    const now = new Date();
-    if (preset === "month") {
-      setFilterStartDate(formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1)));
-      setFilterEndDate(formatLocalDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)));
-      return;
-    }
-    if (preset === "year") {
-      setFilterStartDate(formatLocalDate(new Date(now.getFullYear(), 0, 1)));
-      setFilterEndDate(formatLocalDate(new Date(now.getFullYear(), 11, 31)));
-      return;
-    }
-    if (preset === "all") {
-      setFilterStartDate("");
-      setFilterEndDate("");
-    }
-  };
-
-  useEffect(() => {
-    const loadFormData = async () => {
-      try {
-        const [roomTypesRes, roomsRes, bizRes] = await Promise.all([
-          fetch("/api/admin/room-types", { cache: "no-store" }),
-          fetch("/api/admin/rooms", { cache: "no-store" }),
-          fetch("/api/admin/businesses", { cache: "no-store" }),
-        ]);
-        if (roomTypesRes.ok) setRoomTypes(await roomTypesRes.json());
-        if (roomsRes.ok) setRooms(await roomsRes.json());
-        if (bizRes.ok) setBusinessOptions(await bizRes.json());
-      } catch {
-        // Keep booking list functional even if these fail.
-      }
-    };
-
-    void loadFormData();
-  }, []);
-
-  const updateStatus = async (id: number, status: string) => {
-    try {
-      const res = await fetch(`/api/admin/bookings/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      if (res.ok) {
-        fetchBookings();
-      } else {
-        const body = await res.json().catch(() => null);
-        alert(body?.error || "Update failed");
-      }
-    } catch {
-      alert("An error occurred");
-    }
-  };
-
-  const submitReviewDecision = async (reviewStatus: "approved" | "rejected") => {
-    if (!activeReview) return;
-    setSavingReview(true);
-    try {
-      const isApproved = reviewStatus === "approved";
-      const res = await fetch(`/api/admin/testimonials/${activeReview.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reviewStatus,
-          isPublished: isApproved,
-        }),
-      });
-
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        alert(body?.error || "Failed to update review");
-        return;
-      }
-
-      setReviewModalOpen(false);
-      setActiveReview(null);
-      fetchBookings();
-    } catch {
-      alert("An error occurred");
-    } finally {
-      setSavingReview(false);
-    }
-  };
-
-  const reviewCount = useMemo(
-    () => bookings.reduce((acc, b) => acc + (b.testimonials?.length || 0), 0),
-    [bookings]
-  );
-  const filteredBookings = useMemo(() => {
-    if (!filterStartDate && !filterEndDate) return bookings;
-    return bookings.filter((booking) => {
-      const inDate = booking.checkIn;
-      const outDate = booking.checkOut;
-      if (filterStartDate && outDate < filterStartDate) return false;
-      if (filterEndDate && inDate > filterEndDate) return false;
-      return true;
-    });
-  }, [bookings, filterStartDate, filterEndDate]);
-  const filteredRoomTypes = useMemo(() => {
-    if (!manualForm.businessId) return roomTypes;
-    return roomTypes.filter(
-      (rt: any) => rt.businessId === Number(manualForm.businessId) || rt.businessId === null
-    );
-  }, [roomTypes, manualForm.businessId]);
-
-  const filteredRooms = useMemo(
-    () => rooms.filter((room) => String(room.roomTypeId) === manualForm.roomTypeId),
-    [rooms, manualForm.roomTypeId]
-  );
-
-  const createManualBooking = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setCreateError("");
-    setCreateSuccess("");
-    setCreatingBooking(true);
-
-    try {
-      const payload = {
-        ...manualForm,
-        businessId: manualForm.businessId ? Number(manualForm.businessId) : null,
-        roomTypeId: manualForm.roomTypeId ? Number(manualForm.roomTypeId) : null,
-        assignedRoomId: manualForm.assignedRoomId ? Number(manualForm.assignedRoomId) : null,
-        numGuests: Number(manualForm.numGuests) || 1,
-        numRooms: Number(manualForm.numRooms) || 1,
-      };
-
-      const res = await fetch("/api/admin/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const body = await res.json().catch(() => null);
-
-      if (!res.ok) {
-        setCreateError(body?.error || "Failed to create booking");
-        return;
-      }
-
-      setCreateSuccess(`Manual booking created (${body?.referenceId || "Ref generated"}).`);
-      setManualForm({
-        guestName: "",
-        guestEmail: "",
-        guestPhone: "",
-        guestCountry: "",
-        businessId: "",
-        roomTypeId: "",
-        assignedRoomId: "",
-        checkIn: "",
-        checkOut: "",
-        numGuests: "2",
-        numRooms: "1",
-        totalAmount: "",
-        specialRequests: "",
-        sendCustomerEmail: false,
-      });
-      fetchBookings();
-    } catch {
-      setCreateError("An error occurred while creating booking.");
-    } finally {
-      setCreatingBooking(false);
-    }
-  };
-
-  const exportFilteredBookings = () => {
-    const rows = filteredBookings.map((booking) => ({
-      referenceId: booking.referenceId,
-      guestName: booking.guestName,
-      guestEmail: booking.guestEmail,
-      roomType: booking.roomType?.name ?? "",
-      checkIn: booking.checkIn,
-      checkOut: booking.checkOut,
-      totalAmount: booking.totalAmount,
-      status: booking.status,
-      bookingType: booking.adminNotes === "Manual booking created by admin" ? "manual" : "website",
-      createdAt: booking.createdAt || "",
-    }));
-    const header = Object.keys(rows[0] || {
-      referenceId: "",
-      guestName: "",
-      guestEmail: "",
-      roomType: "",
-      checkIn: "",
-      checkOut: "",
-      totalAmount: "",
-      status: "",
-      bookingType: "",
-      createdAt: "",
-    });
-    const csvLines = [
-      header.join(","),
-      ...rows.map((row) =>
-        header
-          .map((key) => {
-            const value = String(row[key as keyof typeof row] ?? "");
-            const escaped = value.replace(/"/g, "\"\"");
-            return `"${escaped}"`;
-          })
-          .join(",")
-      ),
-    ];
-    const csv = csvLines.join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `bookings_${filterStartDate || "all"}_${filterEndDate || "all"}.csv`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    URL.revokeObjectURL(url);
-  };
-
-  if (loading) return <div>Loading bookings...</div>;
-  if (error) return <div className="card" style={{ color: "var(--admin-error)" }}>{error}</div>;
+  const query = search.trim().toLowerCase();
+  const matching = useMemo(() => items.filter((b) =>
+    (!range.from || b.checkOut >= range.from) && (!range.to || b.checkIn <= range.to) &&
+    (!query || [b.guestName, b.guestEmail, b.guestPhone, b.referenceId, b.business?.name].some((v) => v?.toLowerCase().includes(query)))
+  ), [items, range, query]);
+  const tab = pickedTab ?? (items.some((b) => b.status === "pending") ? "pending" : "confirmed");
+  const shown = matching.filter((b) => inTab(b, tab));
+  // Stays still to come read soonest first; everything else newest first.
+  if (tab === "confirmed" || tab === "checked_in") shown.sort((a, b) => a.checkIn.localeCompare(b.checkIn));
+  const open = items.find((b) => b.id === openId);
+  const filtered = !!(range.from || range.to);
+  const clearUrl = () => { if (params.size) router.replace("/admin/bookings", { scroll: false }); };
 
   return (
-    <div>
-      <div className="title-row">
-        <h1>Bookings</h1>
-        <div style={{ fontSize: "13px", color: "var(--admin-text-light)" }}>
-          Reviews in system: {reviewCount}
-        </div>
+    <>
+      <PageHead title="Bookings"><AddButton onClick={() => setCreating(true)}>New</AddButton></PageHead>
+      <div className="toolbar">
+        <SearchBox value={search} onChange={setSearch} placeholder="Search bookings" />
+        <button className={`icon-btn line ${filtered ? "on" : ""}`} aria-label={filtered ? "Change date filter" : "Filter by date"} onClick={() => setFiltering(true)}><Icon name="filter" /></button>
+        <button className="icon-btn line" aria-label="Download list as CSV" disabled={shown.length === 0} onClick={() => exportCsv(shown)}><Icon name="download" /></button>
       </div>
+      <Chips label="Booking status" value={tab} onChange={setTab} options={TABS.map((t) => ({ ...t, count: loading ? undefined : matching.filter((b) => inTab(b, t.key)).length }))} />
 
-      <div className="card">
-        <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
-          <label style={{ fontSize: "13px", color: "var(--admin-text-light)" }}>Filter</label>
-          <select
-            className="btn btn-outline"
-            value={filterPreset}
-            onChange={(e) => applyFilterPreset(e.target.value as "all" | "month" | "year" | "custom")}
-          >
-            <option value="month">Current Month</option>
-            <option value="year">Current Year</option>
-            <option value="custom">Custom Range</option>
-            <option value="all">All Time</option>
-          </select>
-          <input
-            type="date"
-            value={filterStartDate}
-            onChange={(e) => {
-              setFilterPreset("custom");
-              setFilterStartDate(e.target.value);
-            }}
-          />
-          <span style={{ color: "var(--admin-text-light)" }}>to</span>
-          <input
-            type="date"
-            value={filterEndDate}
-            onChange={(e) => {
-              setFilterPreset("custom");
-              setFilterEndDate(e.target.value);
-            }}
-          />
-          <button className="btn btn-outline" onClick={exportFilteredBookings}>
-            Export CSV ({filteredBookings.length})
-          </button>
-        </div>
-      </div>
-
-      <div className="card">
-        <h2 style={{ marginBottom: "12px" }}>Create Manual Booking</h2>
-        <form onSubmit={createManualBooking}>
-          <div className="grid-2">
-            <div className="form-group">
-              <label>Guest Name</label>
-              <input
-                required
-                value={manualForm.guestName}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, guestName: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Guest Email</label>
-              <input
-                required
-                type="email"
-                value={manualForm.guestEmail}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, guestEmail: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Phone</label>
-              <input
-                value={manualForm.guestPhone}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, guestPhone: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Country</label>
-              <input
-                value={manualForm.guestCountry}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, guestCountry: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Business</label>
-              <select
-                value={manualForm.businessId}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, businessId: e.target.value }))}
-              >
-                <option value="">No specific business</option>
-                {businessOptions.map((biz) => (
-                  <option key={biz.id} value={biz.id}>{biz.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Room Type (optional)</label>
-              <select
-                value={manualForm.roomTypeId}
-                onChange={(e) =>
-                  setManualForm((prev) => ({ ...prev, roomTypeId: e.target.value, assignedRoomId: "" }))
-                }
-              >
-                <option value="">No room type</option>
-                {filteredRoomTypes.map((roomType) => (
-                  <option key={roomType.id} value={roomType.id}>
-                    {roomType.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Assign Room (optional)</label>
-              <select
-                value={manualForm.assignedRoomId}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, assignedRoomId: e.target.value }))}
-                disabled={!manualForm.roomTypeId}
-              >
-                <option value="">Auto-assign available room</option>
-                {filteredRooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    Room {room.roomNumber}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Check-in</label>
-              <input
-                required
-                type="date"
-                value={manualForm.checkIn}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, checkIn: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Check-out</label>
-              <input
-                required
-                type="date"
-                value={manualForm.checkOut}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, checkOut: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Guests</label>
-              <input
-                type="number"
-                min={1}
-                value={manualForm.numGuests}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, numGuests: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Rooms</label>
-              <input
-                type="number"
-                min={1}
-                value={manualForm.numRooms}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, numRooms: e.target.value }))}
-              />
-            </div>
-            <div className="form-group">
-              <label>Total Amount (USD)</label>
-              <input
-                required
-                type="number"
-                min={0}
-                step="0.01"
-                value={manualForm.totalAmount}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, totalAmount: e.target.value }))}
-              />
-            </div>
-          </div>
-          <div className="form-group">
-            <label>Special Requests</label>
-            <textarea
-              rows={2}
-              value={manualForm.specialRequests}
-              onChange={(e) => setManualForm((prev) => ({ ...prev, specialRequests: e.target.value }))}
-            />
-          </div>
-          <div className="form-group" style={{ marginTop: "2px" }}>
-            <label
-              style={{
-                display: "grid",
-                gridTemplateColumns: "18px 1fr",
-                alignItems: "start",
-                gap: "8px",
-                cursor: "pointer",
-                lineHeight: 1.35,
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={manualForm.sendCustomerEmail}
-                onChange={(e) => setManualForm((prev) => ({ ...prev, sendCustomerEmail: e.target.checked }))}
-                style={{ marginTop: "2px" }}
-              />
-              Send confirmation email now (and review invite will send on checkout)
-            </label>
-          </div>
-          <div style={{ display: "flex", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-            <button className="btn btn-primary" type="submit" disabled={creatingBooking}>
-              {creatingBooking ? "Creating..." : "Create Manual Booking"}
-            </button>
-            {createError && <span style={{ color: "var(--admin-error)", fontSize: "13px" }}>{createError}</span>}
-            {createSuccess && <span style={{ color: "var(--admin-success)", fontSize: "13px" }}>{createSuccess}</span>}
-          </div>
-        </form>
-      </div>
-
-      <div className="card">
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>REF ID</th>
-                <th>Guest</th>
-                <th>Business / Room</th>
-                <th>Check-in</th>
-                <th>Check-out</th>
-                <th>Total</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBookings.map((booking) => {
-                const review = booking.testimonials?.[0] || null;
-                return (
-                  <tr key={booking.id}>
-                    <td>
-                      <div style={{ fontWeight: "600", fontSize: "12px" }}>{booking.referenceId}</div>
-                      {booking.adminNotes === "Manual booking created by admin" && (
-                        <span
-                          style={{
-                            display: "inline-block",
-                            marginTop: "6px",
-                            fontSize: "10px",
-                            fontWeight: 700,
-                            letterSpacing: "0.04em",
-                            textTransform: "uppercase",
-                            color: "var(--admin-accent)",
-                            background: "rgba(41, 98, 255, 0.1)",
-                            border: "1px solid rgba(41, 98, 255, 0.25)",
-                            borderRadius: "999px",
-                            padding: "2px 8px",
-                          }}
-                        >
-                          Manual
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      <div style={{ fontWeight: "600" }}>{booking.guestName}</div>
-                      <div style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>{booking.guestEmail}</div>
-                    </td>
-                    <td>
-                      {booking.business?.name && (
-                        <div style={{ fontWeight: 600, fontSize: "13px" }}>{booking.business.name}</div>
-                      )}
-                      {booking.roomType?.name && (
-                        <div style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>{booking.roomType.name}</div>
-                      )}
-                      {!booking.business?.name && !booking.roomType?.name && (
-                        <span style={{ color: "var(--admin-text-light)", fontSize: "12px" }}>—</span>
-                      )}
-                    </td>
-                    <td>{new Date(booking.checkIn).toLocaleDateString()}</td>
-                    <td>{new Date(booking.checkOut).toLocaleDateString()}</td>
-                    <td>${booking.totalAmount}</td>
-                    <td>
-                      <span className={`badge badge-${booking.status}`}>
-                        {booking.status}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                        {booking.status === "pending" && (
-                          <>
-                            <button
-                              onClick={() => updateStatus(booking.id, "confirmed")}
-                              className="btn btn-outline"
-                              style={{ padding: "4px 8px", fontSize: "12px", borderColor: "var(--admin-success)", color: "var(--admin-success)" }}
-                            >
-                              Confirm
-                            </button>
-                            <button
-                              onClick={() => updateStatus(booking.id, "rejected")}
-                              className="btn btn-outline"
-                              style={{ padding: "4px 8px", fontSize: "12px", borderColor: "var(--admin-error)", color: "var(--admin-error)" }}
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
-                        {booking.status === "confirmed" && (
-                          <button
-                            onClick={() => updateStatus(booking.id, "checked_in")}
-                            className="btn btn-outline"
-                            style={{ padding: "4px 8px", fontSize: "12px", borderColor: "var(--admin-accent)", color: "var(--admin-accent)" }}
-                          >
-                            Check In
-                          </button>
-                        )}
-                        {booking.status === "checked_in" && (
-                          <button
-                            onClick={() => updateStatus(booking.id, "checked_out")}
-                            className="btn btn-outline"
-                            style={{ padding: "4px 8px", fontSize: "12px", borderColor: "var(--admin-accent)", color: "var(--admin-accent)" }}
-                          >
-                            Check Out
-                          </button>
-                        )}
-                        {booking.status === "checked_out" && review && review.reviewStatus !== "pending" && (
-                          <button
-                            onClick={() => {
-                              setActiveReview({ ...review, bookingReferenceId: booking.referenceId });
-                              setReviewModalOpen(true);
-                            }}
-                            className="btn btn-outline"
-                            style={{ padding: "4px 8px", fontSize: "12px" }}
-                          >
-                            View Review
-                          </button>
-                        )}
-                        {booking.status === "checked_out" && (!review || review.reviewStatus === "pending") && (
-                          <span style={{ fontSize: "12px", color: "var(--admin-text-light)" }}>
-                            Review not submitted yet
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-              {filteredBookings.length === 0 && (
-                <tr>
-                  <td colSpan={8} style={{ textAlign: "center", padding: "32px", color: "var(--admin-text-light)" }}>
-                    No bookings found for selected range.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {reviewModalOpen && activeReview && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.45)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            padding: "16px",
-          }}
-          onClick={() => setReviewModalOpen(false)}
-        >
-          <div className="card" style={{ maxWidth: "700px", width: "100%" }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ marginBottom: "8px" }}>Guest Review</h2>
-            <p style={{ color: "var(--admin-text-light)", fontSize: "13px", marginBottom: "16px" }}>
-              Ref: {activeReview.bookingReferenceId || "-"} | Status: {activeReview.reviewStatus || "pending"}
-            </p>
-
-            <div style={{ marginBottom: "16px" }}>
-              <strong>{activeReview.guestName}</strong>
-              {activeReview.guestCountry ? <span style={{ color: "var(--admin-text-light)" }}> | {activeReview.guestCountry}</span> : null}
-              <div style={{ marginTop: "8px", color: "#c99700" }}>{"\u2605".repeat(activeReview.rating || 0)}</div>
-            </div>
-
-            <div style={{ background: "#f8fafc", borderRadius: "10px", padding: "14px", marginBottom: "16px", whiteSpace: "pre-wrap" }}>
-              {activeReview.content || "Review has not been submitted by the guest yet."}
-            </div>
-
-            <div style={{ display: "flex", gap: "10px", justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button className="btn btn-outline" onClick={() => setReviewModalOpen(false)} disabled={savingReview}>
-                Close
+      <ListState loading={loading} error={error} reload={reload} isEmpty={shown.length === 0}
+        empty={<Empty icon="book" title={query || filtered ? "No matching bookings" : "Nothing here"}>
+          {(query || filtered) && <button className="btn" onClick={() => { setSearch(""); setRange({ from: "", to: "" }); }}>Clear filters</button>}
+        </Empty>}>
+        <ul className="list">
+          {shown.map((b) => (
+            <li key={b.id}>
+              <button className="row" onClick={() => setOpenId(b.id)}>
+                <span className="body">
+                  <span className="title">{b.guestName}</span>
+                  <span className="meta">{fmtStay(b.checkIn, b.checkOut)}</span>
+                  <span className="meta">{placeOf(b)}</span>
+                </span>
+                <span className="end"><StatusTag status={b.status} /><span className="num">{fmtMoney(b.totalAmount)}</span></span>
               </button>
-              <button
-                className="btn btn-outline"
-                style={{ borderColor: "var(--admin-error)", color: "var(--admin-error)" }}
-                onClick={() => submitReviewDecision("rejected")}
-                disabled={savingReview || activeReview.reviewStatus === "rejected"}
-              >
-                {savingReview ? "Saving..." : "Reject"}
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => submitReviewDecision("approved")}
-                disabled={savingReview || activeReview.reviewStatus === "approved"}
-              >
-                {savingReview ? "Saving..." : "Approve"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+            </li>
+          ))}
+        </ul>
+      </ListState>
+
+      {open && <BookingSheet key={open.id} booking={open} onClose={() => { setOpenId(null); clearUrl(); }} onChanged={reload} />}
+      {creating && <NewBooking onClose={() => { setCreating(false); clearUrl(); }} onCreated={async (b) => { setCreating(false); clearUrl(); setTab("confirmed"); await reload(); setOpenId(b.id); }} />}
+      {filtering && <DateFilter range={range} onClose={() => setFiltering(false)} onApply={(r) => { setRange(r); setFiltering(false); }} />}
+    </>
   );
 }
 
-function formatLocalDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function DateFilter({ range, onApply, onClose }: { range: { from: string; to: string }; onApply: (r: { from: string; to: string }) => void; onClose: () => void }) {
+  const [draft, setDraft] = useState(range);
+  const today = parseDay(todayInMaldives());
+  const [y, m] = [today.getFullYear(), today.getMonth()];
+  const presets = [
+    { label: "This month", from: toDay(new Date(y, m, 1)), to: toDay(new Date(y, m + 1, 0)) },
+    { label: "Next month", from: toDay(new Date(y, m + 1, 1)), to: toDay(new Date(y, m + 2, 0)) },
+    { label: "This year", from: `${y}-01-01`, to: `${y}-12-31` },
+  ];
+  return (
+    <Sheet title="Filter by date" onClose={onClose} footer={
+      <>
+        <button className="btn" onClick={() => onApply({ from: "", to: "" })}>All dates</button>
+        <button className="btn primary" onClick={() => onApply(draft)}>Show bookings</button>
+      </>
+    }>
+      <div className="fields">
+        <div className="contact">{presets.map((p) => <button key={p.label} className="btn" onClick={() => onApply(p)}>{p.label}</button>)}</div>
+        <div className="pair">
+          <Field label="From">{(id) => <input id={id} type="date" value={draft.from} max={draft.to || undefined} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />}</Field>
+          <Field label="To">{(id) => <input id={id} type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />}</Field>
+        </div>
+      </div>
+    </Sheet>
+  );
 }
 
+const DONE: Partial<Record<BookingStatus, string>> = {
+  confirmed: "Booking confirmed", rejected: "Booking declined", checked_in: "Guest checked in", checked_out: "Guest checked out", cancelled: "Booking cancelled",
+};
 
+function BookingSheet({ booking: b, onClose, onChanged }: { booking: Booking; onClose: () => void; onChanged: () => Promise<void> }) {
+  const { toast, confirm } = useFeedback();
+  const [busy, setBusy] = useState(false);
+  const rooms = useList<Room>("/api/admin/rooms");
+  const roomChoices = rooms.items.filter((r) => r.roomTypeId === b.roomTypeId);
+  const canMoveRoom = b.roomTypeId && ["pending", "confirmed", "checked_in"].includes(b.status) && roomChoices.length > 0;
+  const review = b.testimonials[0];
+
+  const patch = async (body: Record<string, unknown>, done: string) => {
+    setBusy(true);
+    try {
+      const result = await api<{ emailSent: boolean | null }>(`/api/admin/bookings/${b.id}`, "PATCH", body);
+      if (result.emailSent === false) toast(`${done}, but the email to the guest wasn't sent.`, true);
+      else toast(result.emailSent ? `${done}. Guest emailed.` : done);
+      await onChanged();
+    } catch (err) {
+      toast(messageOf(err), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setStatus = (status: BookingStatus, extra = {}) => patch({ status, ...extra }, DONE[status]!);
+  const decline = async () => {
+    const reason = await confirm({ title: "Decline this booking?", body: "The reason is included in the email to the guest.", action: "Decline", danger: true, input: { label: "Reason (optional)" } });
+    if (reason !== null) await setStatus("rejected", { rejectionReason: reason });
+  };
+  const cancel = async () => {
+    if ((await confirm({ title: "Cancel this booking?", body: "The room becomes free again. The guest isn't emailed, so let them know yourself.", action: "Cancel booking", danger: true })) !== null) await setStatus("cancelled");
+  };
+  const checkOut = async () => {
+    if ((await confirm({ title: `Check out ${b.guestName}?`, body: "They'll be emailed a link to leave a review.", action: "Check out" })) !== null) await setStatus("checked_out");
+  };
+
+  const footer =
+    b.status === "pending" ? <><button className="btn danger" disabled={busy} onClick={decline}>Decline</button><button className="btn primary" disabled={busy} onClick={() => setStatus("confirmed")}>Confirm booking</button></>
+    : b.status === "confirmed" ? <><button className="btn danger" disabled={busy} onClick={cancel}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => setStatus("checked_in")}>Check in</button></>
+    : b.status === "checked_in" ? <button className="btn primary" disabled={busy} onClick={checkOut}>Check out</button>
+    : undefined;
+
+  return (
+    <Sheet title={b.guestName} onClose={onClose} footer={footer}>
+      <div className="stack">
+        <div className="contact" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <StatusTag status={b.status} /><strong className="num" style={{ fontSize: 22 }}>{fmtMoney(b.totalAmount)}</strong>
+        </div>
+        <ContactButtons phone={b.guestPhone} email={b.guestEmail} whatsapp={b.guestPhone ? whatsappLink(b.guestPhone) : undefined} />
+        <dl className="facts">
+          <Fact label="Check-in">{fmtDay(b.checkIn)}</Fact>
+          <Fact label="Check-out">{fmtDay(b.checkOut)}</Fact>
+          <Fact label="Nights">{nightsBetween(b.checkIn, b.checkOut)}</Fact>
+          <Fact label="Guests">{b.numGuests}{b.numRooms > 1 ? ` in ${b.numRooms} rooms` : ""}</Fact>
+          {b.business && <Fact label="Property">{b.business.name}</Fact>}
+          {b.roomType && <Fact label="Room type">{b.roomType.name}</Fact>}
+          {b.assignedRoom && !canMoveRoom && <Fact label="Room">{b.assignedRoom.roomNumber}</Fact>}
+          {b.addons.map((a) => <Fact key={a.id} label={`${a.addonName} × ${a.quantity}`}>{fmtMoney(a.totalPrice)}</Fact>)}
+          <Fact label="Email">{b.guestEmail}</Fact>
+          {b.guestPhone && <Fact label="Phone">{b.guestPhone}</Fact>}
+          {b.guestCountry && <Fact label="Country">{b.guestCountry}</Fact>}
+          <Fact label="Reference">{b.referenceId}</Fact>
+          <Fact label="Booked">{fmtWhen(b.createdAt)}{isManual(b) ? ", by admin" : ", on website"}</Fact>
+        </dl>
+        {canMoveRoom && (
+          <Field label="Room">
+            {(id) => (
+              <select id={id} value={b.assignedRoomId ?? ""} disabled={busy} onChange={(e) => void patch({ assignedRoomId: Number(e.target.value) }, "Room changed")}>
+                {!b.assignedRoomId && <option value="">Chosen when you confirm</option>}
+                {roomChoices.map((r) => <option key={r.id} value={r.id}>Room {r.roomNumber}{r.status === "maintenance" ? " (maintenance)" : ""}</option>)}
+              </select>
+            )}
+          </Field>
+        )}
+        {b.specialRequests && <div className="field"><span className="label">Guest&apos;s request</span><div className="quote">{b.specialRequests}</div></div>}
+        {b.status === "rejected" && b.rejectionReason && <div className="field"><span className="label">Reason for declining</span><div className="quote">{b.rejectionReason}</div></div>}
+        {b.status === "checked_out" && (
+          <div className="field">
+            <span className="label">Review</span>
+            {review && review.reviewStatus !== "pending"
+              ? <div className="quote"><span className="star-text" aria-label={`${review.rating} out of 5`}>{"★".repeat(review.rating)}</span>{"\n"}{review.content}</div>
+              : <p className="muted">The guest hasn&apos;t left one yet.</p>}
+            {review?.reviewStatus === "submitted" && (
+              <button className="btn" disabled={busy} onClick={async () => {
+                try {
+                  await api(`/api/admin/testimonials/${review.id}`, "PATCH", { reviewStatus: "approved", isPublished: true });
+                  toast("Review published");
+                  await onChanged();
+                } catch (err) { toast(messageOf(err), true); }
+              }}>Publish review</button>
+            )}
+          </div>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div><dt>{label}</dt><dd>{children}</dd></div>;
+}
+
+const BLANK = {
+  businessId: "", roomTypeId: "", assignedRoomId: "", checkIn: "", checkOut: "", numGuests: "2", numRooms: "1",
+  guestName: "", guestEmail: "", guestPhone: "", guestCountry: "", totalAmount: "", specialRequests: "", sendCustomerEmail: false,
+};
+
+/** Room price for the stay, using date-range rates in the same order as the website. */
+function estimate(type: RoomType, checkIn: string, checkOut: string, rooms: number) {
+  let total = 0;
+  for (const day = parseDay(checkIn); toDay(day) < checkOut; day.setDate(day.getDate() + 1)) {
+    const key = toDay(day);
+    total += Number(type.seasonalRates.find((r) => key >= r.startDate && key <= r.endDate)?.nightlyRate ?? type.basePrice);
+  }
+  return total * Math.max(1, rooms);
+}
+
+function NewBooking({ onClose, onCreated }: { onClose: () => void; onCreated: (b: Booking) => Promise<void> }) {
+  const { toast } = useFeedback();
+  const businesses = useList<Business>("/api/admin/businesses");
+  const roomTypes = useList<RoomType>("/api/admin/room-types");
+  const rooms = useList<Room>("/api/admin/rooms");
+  const [f, setF] = useState(BLANK);
+  const set = (patch: Partial<typeof BLANK>) => setF((old) => ({ ...old, ...patch }));
+
+  const types = roomTypes.items.filter((t) => !f.businessId || t.businessId === Number(f.businessId) || t.businessId === null);
+  const type = types.find((t) => t.id === Number(f.roomTypeId));
+  const roomChoices = rooms.items.filter((r) => r.roomTypeId === type?.id);
+  const price = type && f.checkIn && f.checkOut > f.checkIn ? estimate(type, f.checkIn, f.checkOut, Number(f.numRooms)) : null;
+  const nextDay = (day: string) => { const d = parseDay(day); d.setDate(d.getDate() + 1); return toDay(d); };
+
+  const save = async () => {
+    if (!f.businessId && !f.roomTypeId) throw new Error("Choose a property or a room type.");
+    const created = await api<Booking & { emailSent: boolean | null }>("/api/admin/bookings", "POST", f);
+    if (created.emailSent === false) toast("Booking created, but the email to the guest wasn't sent.", true);
+    else toast(created.emailSent ? "Booking created. Guest emailed." : "Booking created");
+    await onCreated(created);
+  };
+
+  return (
+    <Sheet title="New booking" onClose={onClose} onSubmit={save} footer={<button className="btn primary">Create booking</button>}>
+      <div className="fields two">
+        <Field label="Property">{(id) => (
+          <select id={id} value={f.businessId} onChange={(e) => set({ businessId: e.target.value, roomTypeId: "", assignedRoomId: "" })}>
+            <option value="">None</option>{businesses.items.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>)}</Field>
+        <Field label="Room type">{(id) => (
+          <select id={id} value={f.roomTypeId} onChange={(e) => set({ roomTypeId: e.target.value, assignedRoomId: "" })}>
+            <option value="">None</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>)}</Field>
+        {type && (
+          <Field label="Room" full>{(id) => (
+            <select id={id} value={f.assignedRoomId} onChange={(e) => set({ assignedRoomId: e.target.value })}>
+              <option value="">First free room</option>{roomChoices.map((r) => <option key={r.id} value={r.id}>Room {r.roomNumber}</option>)}
+            </select>)}</Field>
+        )}
+        <div className="pair full">
+          <Field label="Check-in">{(id) => <input id={id} type="date" required value={f.checkIn} onChange={(e) => set({ checkIn: e.target.value, ...(e.target.value && f.checkOut <= e.target.value ? { checkOut: nextDay(e.target.value) } : {}) })} />}</Field>
+          <Field label="Check-out">{(id) => <input id={id} type="date" required min={f.checkIn ? nextDay(f.checkIn) : undefined} value={f.checkOut} onChange={(e) => set({ checkOut: e.target.value })} />}</Field>
+          <Field label="Guests">{(id) => <input id={id} type="number" inputMode="numeric" min={1} required value={f.numGuests} onChange={(e) => set({ numGuests: e.target.value })} />}</Field>
+          <Field label="Rooms">{(id) => <input id={id} type="number" inputMode="numeric" min={1} required value={f.numRooms} onChange={(e) => set({ numRooms: e.target.value })} />}</Field>
+        </div>
+        <h3 className="fieldset-title full">Guest</h3>
+        <Field label="Name">{(id) => <input id={id} required maxLength={100} autoComplete="off" value={f.guestName} onChange={(e) => set({ guestName: e.target.value })} />}</Field>
+        <Field label="Email">{(id) => <input id={id} type="email" required autoComplete="off" value={f.guestEmail} onChange={(e) => set({ guestEmail: e.target.value })} />}</Field>
+        <Field label="Phone" optional>{(id) => <input id={id} type="tel" maxLength={30} autoComplete="off" value={f.guestPhone} onChange={(e) => set({ guestPhone: e.target.value })} />}</Field>
+        <Field label="Country" optional>{(id) => <input id={id} maxLength={100} autoComplete="off" value={f.guestCountry} onChange={(e) => set({ guestCountry: e.target.value })} />}</Field>
+        <Field label="Requests" optional full>{(id) => <textarea id={id} rows={2} value={f.specialRequests} onChange={(e) => set({ specialRequests: e.target.value })} />}</Field>
+        <h3 className="fieldset-title full">Payment</h3>
+        <Field label="Total" full>{(id) => <div className="affix"><span>$</span><input id={id} type="number" inputMode="decimal" min={0} step="0.01" required value={f.totalAmount} onChange={(e) => set({ totalAmount: e.target.value })} /></div>}</Field>
+        {price !== null && Number(f.totalAmount) !== price && (
+          <button type="button" className="btn full" onClick={() => set({ totalAmount: String(price) })}>Use room price: {fmtMoney(price)}</button>
+        )}
+        <Switch label="Email a confirmation to the guest" checked={f.sendCustomerEmail} onChange={(v) => set({ sendCustomerEmail: v })} />
+      </div>
+    </Sheet>
+  );
+}
+
+function exportCsv(rows: Booking[]) {
+  const columns: [string, (b: Booking) => string | number | null | undefined][] = [
+    ["Reference", (b) => b.referenceId], ["Guest", (b) => b.guestName], ["Email", (b) => b.guestEmail], ["Phone", (b) => b.guestPhone],
+    ["Country", (b) => b.guestCountry], ["Property", (b) => b.business?.name], ["Room type", (b) => b.roomType?.name], ["Room", (b) => b.assignedRoom?.roomNumber],
+    ["Check-in", (b) => b.checkIn], ["Check-out", (b) => b.checkOut], ["Guests", (b) => b.numGuests], ["Total USD", (b) => b.totalAmount],
+    ["Status", (b) => b.status], ["Source", (b) => (isManual(b) ? "admin" : "website")], ["Booked", (b) => b.createdAt],
+  ];
+  const cell = (value: unknown) => {
+    const text = String(value ?? "");
+    // A leading = + - @ would run as a formula in Excel.
+    return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  };
+  const csv = [columns.map(([name]) => cell(name)), ...rows.map((b) => columns.map(([, get]) => cell(get(b))))].map((r) => r.join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["﻿", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `bookings-${todayInMaldives()}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
