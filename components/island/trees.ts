@@ -21,7 +21,7 @@ export function leafPicture() {
     leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, a + (r() - 0.5) * 1.9, 40 + r() * 30, 9 + r() * 6, Math.round(92 + front * 98 + r() * 34));
   }
   g.strokeStyle = "rgb(190,190,190)"; g.lineWidth = 7; g.beginPath(); g.moveTo(768, 506); g.lineTo(768, 20); g.stroke();
-  for (let i = 0; i < 46; i++) { const t = i / 45, y = 492 - t * 470, long = 205 * Math.pow(Math.sin(Math.PI * (0.10 + t * 0.86)), 0.7); for (const s of [-1, 1]) leaf(768, y, s > 0 ? -0.62 - t * 0.35 : Math.PI + 0.62 + t * 0.35, long * (0.88 + r() * 0.16), 6.5, Math.round(112 + r() * 92)); }
+  for (let i = 0; i < 62; i++) { const t = i / 61, y = 492 - t * 470, long = 205 * Math.pow(Math.sin(Math.PI * (0.10 + t * 0.86)), 0.7); for (const s of [-1, 1]) leaf(768, y, s > 0 ? -0.62 - t * 0.35 : Math.PI + 0.62 + t * 0.35, long * (0.84 + r() * 0.2), 5.2, Math.round(104 + r() * 104)); }
   const t = new CanvasTexture(c); t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; t.anisotropy = 4;
   return t;
 }
@@ -87,11 +87,12 @@ export function leafyPalm(fronds: number, far = false) {
   const b = new Build(), r = random(77), head = new Vector3(1.5, 9.2, 0.2);
   if (far) b.tube([new Vector3(0, -0.3, 0), head], [0.3, 0.17], 3); else b.tube([new Vector3(0, -0.3, 0), new Vector3(0.12, 1, 0), new Vector3(0.45, 4.2, 0.08), new Vector3(0.95, 7, 0.15), head], [0.42, 0.25, 0.2, 0.17, 0.15], 6);
   for (let i = 0; i < fronds; i++) {
-    const a = i * 2.39996, young = 1 - i / fronds, long = 3.9 + r() * 0.9, rise = 0.15 + young * 1.15, dir = new Vector3(Math.cos(a), 0, Math.sin(a)), side = new Vector3(-dir.z, 0, dir.x), n = far ? 2 : 3;
-    const at = (t: number) => head.clone().addScaledVector(dir, long * t * (1 - 0.16 * t)).add(new Vector3(0, long * (rise * t * 0.62 - (0.72 + 0.25 * (1 - young)) * t * t), 0));
+    // Young fronds stand up in the middle, older ones arch out and hang, and the last few are dry
+    const a = i * 2.39996, young = 1 - i / fronds, dry = !far && i >= fronds - 2, long = (dry ? 2.3 : 3.8) + r() * 1.1, rise = dry ? -0.4 : 0.12 + young * 1.55 + (r() - 0.5) * 0.24, dir = new Vector3(Math.cos(a), 0, Math.sin(a)), side = new Vector3(-dir.z, 0, dir.x), n = far ? 2 : 3;
+    const at = (t: number) => head.clone().addScaledVector(dir, long * t * (1 - 0.16 * t)).add(new Vector3(0, long * (rise * t * 0.62 - (0.60 + 0.30 * (1 - young)) * t * t), 0));
     for (let k = 0; k < n; k++) for (const s of [-1, 1]) { // two halves folded along the stem
       const t0 = k / n, t1 = (k + 1) / n, p0 = at(t0), p1 = at(t1), w = 0.95, edge = (p: Vector3) => p.clone().addScaledVector(side, s * w).add(new Vector3(0, -0.36, 0)), nn = new Vector3(dir.x * 0.25 + side.x * s * 0.45, 1, dir.z * 0.25 + side.z * s * 0.45).normalize();
-      b.quad([p0, edge(p0), edge(p1), p1], [nn, nn, nn, nn], [[0.75, 0.01 + t0 * 0.98], [0.75 + s * 0.23, 0.01 + t0 * 0.98], [0.75 + s * 0.23, 0.01 + t1 * 0.98], [0.75, 0.01 + t1 * 0.98]], 1);
+      b.quad([p0, edge(p0), edge(p1), p1], [nn, nn, nn, nn], [[0.75, 0.01 + t0 * 0.98], [0.75 + s * 0.23, 0.01 + t0 * 0.98], [0.75 + s * 0.23, 0.01 + t1 * 0.98], [0.75, 0.01 + t1 * 0.98]], dry ? 1.3 : 1);
     }
   }
   return b.done();

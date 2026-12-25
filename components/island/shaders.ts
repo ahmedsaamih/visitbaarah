@@ -52,6 +52,34 @@ vec2 ripple(vec2 p, float d) {
   float gust = noise(p / 83. + uTime * .006) * .6 + noise(p / 211. + 5.) * .4, wind = .45 + 1.1 * gust; // calm and ruffled patches
   return (waves(p, 9., uTime * vec2(.021, .013)) * exp(-d / 220.) + waves(p, 31., -uTime * vec2(.009, .012)) * .9 * exp(-d / 650.) + waves(p, 107., uTime * vec2(-.004, .005)) * .5 * exp(-d / 1500.) + waves(p, 263., uTime * vec2(.002, -.003)) * .34 * exp(-d / 2200.)) * wind;
 }
+/**
+ * Waves on the beach. "phase" counts waves reaching this spot; it drifts along the coast by noise, so neighbouring
+ * stretches break at different moments, and each wave has its own size there. Some hardly show at all.
+ */
+vec3 surf(vec3 c, vec3 sand, vec2 p, float shore, float d, float open) {
+  float calm = smoothstep(560., 380., length((p - vec2(-60., -110.)) * vec2(1., .95))); // the harbour lagoon is sheltered
+  float power = mix(mix(1., .55, smoothstep(-700., -1000., p.x)), .26, calm) * open;
+  float period = mix(7.4, 5.2, calm), gap = mix(17., 8., calm);
+  float phase = uTime / period + noise(p / 88.) * 2.6 + noise(p / 31. + 7.) * .7 + noise(p / 240. + 19.) * 3.;
+  vec3 white = mix(vec3(.95,.97,.96), vec3(.72,.60,.63), uDusk);
+  float lace = noise(p * .9 + uTime * .12) * .55 + noise(p * 2.7 - uTime * .1) * .45, soft = smoothstep(1500., 500., d);
+  // Rolling in: a bright leading edge with foam trailing behind it, starting where the water gets shallow
+  float u = shore / gap + phase, k = floor(u), f = fract(u);
+  float size = smoothstep(.22, .66, noise(p / 47. + k * 13.7)) * (.55 + .45 * hash(vec2(k, 3.)));
+  float reach = (9. + 25. * size) * mix(.4, 1., power), roll = smoothstep(reach, reach * .45, shore) * step(0., shore) * size;
+  float edge = smoothstep(0., .05, f) * exp(-f * 6.), trail = exp(-f * 2.1) * smoothstep(.34, .62, lace);
+  c *= 1. - .16 * smoothstep(.86, 1., f) * roll * power * soft; // the dark face just ahead of the crest
+  c = mix(c, white, clamp((edge * 1.1 + trail * .7) * roll * power * 1.5, 0., .92) * mix(.55, 1., soft));
+  // Washing up the sand and sliding back
+  float n = floor(phase), g = fract(phase), swell = (.35 + .65 * smoothstep(.2, .85, noise(p / 47. + n * 13.7))) * (.5 + .5 * hash(vec2(n, 3.)));
+  float up = g < .3 ? 1. - pow(1. - g / .3, 2.) : 1. - pow((g - .3) / .7, 1.6), far = swell * mix(1.4, 6.8, power) * (.8 + .4 * noise(p / 6.)), line = -far * up;
+  float damp = smoothstep(-far * (g < .3 ? up : 1. - (g - .3) * .5) - 1.2, -far * .55, shore) * step(shore, .8);
+  c = mix(c, sand * vec3(.70,.70,.68), damp * .55 * smoothstep(.02, .2, power));
+  float sheet = smoothstep(line - .5, line + .5, shore) * smoothstep(1.5, -.5, shore);
+  c = mix(c, mix(sand * vec3(.72,.84,.84), white, .22 + .35 * smoothstep(.45, .8, lace)), sheet * .72 * smoothstep(.02, .2, power));
+  c = mix(c, white, smoothstep(1.1, .1, abs(shore - line - .5)) * (.45 + .5 * lace) * (1. - g * .75) * smoothstep(.02, .3, power));
+  return c;
+}
 void main() {
   vec3 v = vP - cameraPosition; float d = length(v); v /= d;
   vec2 uv = vec2(vP.x, -vP.z) / 3600. + .5;
@@ -60,10 +88,11 @@ void main() {
   vec4 m = on ? texture2D(uShore, uv) : vec4(1., 0., 0., 1.);
   float shore = (m.r * 255. - 128.) * .5, water = smoothstep(-.7, .7, shore), still = m.g;
   vec3 land = c * mix(light(vec3(0., 1., 0.)) * .92, vec3(1.), .12);
-  land *= 1. + (noise(vP.xz * 1.7) - .5) * .16 * exp(-d / 260.) + (noise(vP.xz * .35) - .5) * .12 * exp(-d / 700.);
+  float green = smoothstep(.0, .12, c.g - c.r), g1 = noise(vP.xz * 1.1) - .5, g2 = noise(vP.xz * 3.7 + 9.) - .5, g3 = noise(vP.xz * 11.) - .5;
+  land *= 1. + (noise(vP.xz * .35) - .5) * .16 * exp(-d / 900.) + g1 * (.20 + .22 * green) * exp(-d / 520.) + g2 * (.20 + .16 * green) * exp(-d / 260.) + g3 * .22 * exp(-d / 90.);
   vec2 r = ripple(vP.xz, d) * mix(1., .28, still);
   vec3 n = normalize(vec3(r.x * .55, 1., r.y * .55));
-  float fres = .02 + .72 * pow(1. - max(dot(n, -v), 0.), 5.);
+  float fres = .02 + .47 * pow(1. - max(dot(n, -v), 0.), 5.);
   vec3 R = reflect(v, n); R.y = abs(R.y) + .01;
   float sh = 1. - smoothstep(0., 26., shore);
   vec3 body = c * mix(vec3(1.), vec3(.30,.30,.46), uDusk) * (1. + (r.x + r.y) * .32);
@@ -71,12 +100,15 @@ void main() {
   float web = pow(1. - abs(texture2D(uRipple, vP.xz / 15. + uTime * .017).x + texture2D(uRipple, vP.zx / 19. - uTime * .014).y - 1.), 14.);
   body += web * .10 * exp(-d / 320.) * smoothstep(.42, .75, c.g) * (1. - uDusk);
   vec3 wet = mix(body, sky(R), fres);
-  float far = exp(-d / 420.), glint = pow(max(dot(R, uSun), 0.), mix(70., 420., far)) * mix(.20, 1.1, far) + pow(max(dot(R, uSun), 0.), 30.) * .08;
-  wet += mix(vec3(1.,.96,.86), vec3(1.,.55,.26), uDusk) * glint;
-  float swash = sin(shore * .75 - uTime * .8 + noise(vP.xz * .05) * 7.) * .5 + .5, foam = smoothstep(.72, 1., swash) * smoothstep(9., 1., shore) * smoothstep(-.4, .8, shore) * (1. - still);
-  foam *= .35 + .65 * noise(vP.xz * .8 + uTime * .2);
-  wet = mix(wet, mix(vec3(.96,.98,.97), vec3(.75,.62,.66), uDusk), foam * .75);
-  gl_FragColor = vec4(atmos(mix(land, wet, water), vP), 1.);
+  float far = exp(-d / 420.), glint = pow(max(dot(R, uSun), 0.), mix(70., 420., far)) * mix(.13, .72, far) + pow(max(dot(R, uSun), 0.), 30.) * .05;
+  wet += mix(vec3(1.,.96,.86), vec3(1.,.55,.26), uDusk) * glint * .75 / (1. + glint * 1.5); // sparkles, never plain white
+  vec3 c1 = mix(land, wet, water);
+  if (shore > -9. && shore < 42. && still < .98) {
+    vec2 o = vec2(.0009, .0004); // the shore map has coarse steps: average a few readings for a smooth wave edge
+    float even = (texture2D(uShore, uv + o).r + texture2D(uShore, uv - o).r + texture2D(uShore, uv + o.yx * vec2(-1., 1.)).r + texture2D(uShore, uv + o.yx * vec2(1., -1.)).r + m.r) * .2;
+    c1 = surf(c1, land, vP.xz, (even * 255. - 128.) * .5, d, 1. - still);
+  }
+  gl_FragColor = vec4(atmos(c1, vP), 1.);
 }`;
 
 /* Trees near the camera: leaf cards cut out by the picture, lit as one round mass, glowing a little against the sun. */
@@ -100,11 +132,12 @@ varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH;
 void main() {
   vec3 n = normalize(vN), c; float cover = 1.; float d = length(vP - cameraPosition);
   if (vK < 1.5) {
-    vec4 t = texture2D(uLeaf, vU); float cut = mix(.5, .3, clamp(d / 300., 0., 1.));
+    vec4 t = texture2D(uLeaf, vU, -.7); float cut = mix(.5, .3, clamp(d / 300., 0., 1.));
     cover = clamp((t.a - cut) / max(fwidth(t.a), .0001) + .5, 0., 1.); if (cover < .02) discard; // soft leaf edges
     vec3 v = normalize(vP - cameraPosition); float through = pow(max(dot(v, uSun), 0.), 3.) * .35;
     float tone = t.r / max(t.a, .4);
     c = (vK > .5 ? vC : mix(vC, vec3(dot(vC, vec3(.3,.6,.1))), .14)) * (.46 + .86 * tone);
+    if (vK > 1.1) c = vec3(.38,.32,.21) * (.5 + .8 * tone); // dry fronds
     c *= light(n) * (vK > .5 ? 1.05 : .52 + .72 * vH);
     c += vC * vec3(1.,.9,.45) * (through * .8 + .10 * max(dot(n, uSun), 0.)) * tone * (1. - .75 * uDusk);
   } else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .62 + .34 * vH : .38 + .40 * vH);
@@ -134,10 +167,11 @@ void main() {
     float sheet = hash(vec2(floor(vW.x / 2.1), floor(vId * 97.))), age = noise(vP.xz * .55 + vId * 30.);
     c = vC * (.90 + .2 * sheet);
     c = mix(c, vec3(.47,.31,.23), smoothstep(.58, .86, age * .7 + sheet * .38) * .62 * step(c.b, c.r + .06));
-    c *= 1. + sin(vW.x * 21.) * .10 * exp(-d / 110.) + (noise(vP.xz * 3.) - .5) * .12 * near;
+    float px = fwidth(vW.x), ridge = 1. - smoothstep(.12, .42, px), lap = 1. - smoothstep(.0, .09 + px, abs(fract(vW.x / 2.1 + .5) - .5) * 2.1);
+    c *= 1. + sin(vW.x * 9.5) * .13 * ridge + (noise(vP.xz * 2.6) - .5) * .16 * near - lap * .20 * (1. - smoothstep(.3, .9, px));
   } else {
     c = mix(vec3(.80,.78,.72), mix(vec3(.62,.72,.70), vec3(.80,.72,.60), step(.5, vId)), step(.45, vId) * .7);
-    float n1 = noise(vW * 1.3 + vId * 40.); c *= .86 + .2 * n1;
+    float n1 = noise(vW * 1.3 + vId * 40.) * .6 + noise(vW * 4.6 + vId * 9.) * .4; c *= .78 + .36 * n1;
     vec2 g = vec2(fract(vW.x / 3.4), vW.y);
     float win = step(.34, g.x) * step(g.x, .64) * step(1., g.y) * step(g.y, 2.), on = step(.45, hash(floor(vec2(vW.x / 3.4 + .001, 1.)) + floor(vId * 91.)));
     c = mix(c, vec3(.20,.25,.26), win * .8); lamp = vec3(1.,.72,.34) * win * on * uDusk * .9;

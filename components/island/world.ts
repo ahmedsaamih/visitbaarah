@@ -38,7 +38,7 @@ export class World {
   private swimmers: { mesh: Mesh; r: number; y: number; speed: number; phase: number; squash: number }[] = [];
   private rings = new Map<number, ShaderMaterial>();
   private now: Pose | null = null; private trip: { from: Pose; start: number; to: number } | null = null; private drift = { x: 0, y: 0 };
-  private width = 1; private height = 1; private phone = false; private ratio = 1; private slow = 0; private pace = 16;
+  private width = 1; private height = 1; private phone = false; private ratio = 1; private sharp = { rest: 1, move: 1, top: 1 }; private frames = 0; private pace = 16; private still = 0; private last = new Vector3();
 
   constructor(canvas: HTMLCanvasElement, private stops: SpotId[], phone: boolean) {
     this.phone = phone;
@@ -49,9 +49,9 @@ export class World {
   }
 
   async load(base = "/island") {
-    const loader = new TextureLoader(), large = !this.phone && this.renderer.capabilities.maxTextureSize >= 4096;
+    const loader = new TextureLoader(), memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8, large = this.renderer.capabilities.maxTextureSize >= (this.phone ? 8192 : 4096) && memory >= 4;
     const [ground, shore, bin] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); })]);
-    ground.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
+    ground.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
     this.shared.uRipple.value = ripples();
     this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(); this.addEid(); this.addRings(); this.addReef();
@@ -97,7 +97,7 @@ export class World {
       if (!this.grove.has(key)) this.grove.set(key, []); this.grove.get(key)!.push(at);
     }
     const light = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 1 } }), full = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0 } });
-    const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(6, true) : leafyTree(k, 6, true)));
+    const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(this.phone ? 8 : 9, true) : leafyTree(k, 6, true)));
     for (const [tile, list] of tiles) {
       const mesh = new InstancedMesh(simple[Number(tile.split(",")[0])], light, list.length);
       list.forEach((at, i) => { this.seat(at, m, c); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
@@ -105,7 +105,7 @@ export class World {
     }
     // The detailed trees: a fixed number, always handed to whichever trees are closest to the camera
     const room = this.phone ? 150 : 330;
-    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 10 : 13), full, k === PALM ? room * 2 : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); this.leafy.push(mesh); this.island.add(mesh); }
+    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 18 : 24), full, k === PALM ? Math.round(room * 1.7) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); this.leafy.push(mesh); this.island.add(mesh); }
   }
 
   private kindOf(at: number) { const kind = this.groveData.getUint8(at + 4); return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }
@@ -211,18 +211,31 @@ export class World {
   }
 
   resize(width: number, height: number, device: number) {
-    this.width = width; this.height = height; this.ratio = Math.min(device, this.phone ? 1.35 : 1.5);
-    this.renderer.setPixelRatio(this.ratio); this.renderer.setSize(width, height, false);
-    this.shared.uScale.value = (height * this.ratio) / 2 / Math.tan((this.camera.fov / 2) * RAD);
+    this.width = width; this.height = height; const top = Math.min(device, 2);
+    this.sharp = { rest: top, move: Math.min(top, this.phone ? 1.6 : 1.75), top };
     this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
+    this.setRatio(this.sharp.rest, true);
+  }
+  private setRatio(ratio: number, force = false) {
+    if (!force && Math.abs(ratio - this.ratio) < 0.02) return;
+    this.ratio = ratio; this.frames = 0; this.pace = 16; this.renderer.setPixelRatio(ratio); this.renderer.setSize(this.width, this.height, false);
+    this.shared.uScale.value = (this.height * ratio) / 2 / Math.tan((this.camera.fov / 2) * RAD);
   }
 
-  /** Call before drawing. Lowers the resolution a little when frames keep taking too long. */
+  /**
+   * Call before drawing. A slow device draws a little softer while the camera travels, and every device
+   * goes back to full sharpness as soon as the camera settles on a place.
+   */
   measure(ms: number) {
-    this.pace += (Math.min(ms, 80) - this.pace) * 0.05; this.slow++;
-    if (this.slow < 45 || this.pace < 21 || this.ratio <= 0.7) return;
-    this.slow = 0; this.ratio = Math.max(0.7, this.ratio * 0.86);
-    this.renderer.setPixelRatio(this.ratio); this.shared.uScale.value = (this.height * this.ratio) / 2 / Math.tan((this.camera.fov / 2) * RAD);
+    const moved = this.last.distanceTo(this.camera.position) / Math.max(20, this.camera.position.y); this.last.copy(this.camera.position);
+    this.still = moved < 0.0025 ? this.still + ms : 0; this.frames++; this.pace += (Math.min(ms, 120) - this.pace) * 0.08;
+    const resting = this.still > 220, s = this.sharp, floor = Math.min(1, s.top);
+    if (this.frames > 40) {
+      if (resting && this.pace > 48) s.rest = Math.max(Math.min(1.25, s.top), s.rest * 0.85);
+      else if (!resting && this.pace > 23) s.move = Math.max(floor, s.move * 0.86);
+      if (this.pace > 23) this.frames = 0;
+    }
+    this.setRatio(resting ? s.rest : Math.min(s.move, s.rest));
   }
 
   private pose(stop: number, stay: number) {
