@@ -9,7 +9,7 @@ export type Spot = {
   /** Phones stand further back. */
   phone?: number;
   dusk?: number;
-  /** Which side of the pin its name sits on; stops without one have no pin in the view from above. */
+  /** Which side of the pin its name sits on; stops without one have no pin. */
   side?: "left" | "right";
   rings?: [number, number][][];
   /** The exact position still has to be confirmed by someone who knows the island. */
@@ -31,7 +31,8 @@ export const SPOTS = {
   mangroves: { label: "The mangrove lagoons", side: "right", pin: [-300, 965], look: [-300, 0, 950], turn: 236, tilt: 28, far: 504, phone: 1.25, rings: [lagoonSouthWest, lagoonSouth] },
   wetland: { label: "The protected wetland", side: "right", pin: [1020, -330], look: [1000, 0, -300], turn: 14, tilt: 28, far: 602, phone: 1.25, rings: [lagoonEast] },
   reef: { label: "Baarah Corner", side: "left", pin: [-1440, -560], look: [-1440, -11, -560], turn: -84, tilt: 3, far: 28, phone: 1.1, unconfirmed: true },
-  pitch: { label: "The village at Eid", pin: [328, -370], look: [328, 3, -366], turn: 24, tilt: 21, far: 238, phone: 1.25, dusk: 1 },
+  baiypen: { label: "Dhigu Baiypen", side: "left", pin: [201, -10], look: [201, 1, -9], turn: 42, tilt: 21, far: 44, phone: 1.35 },
+  koadi: { label: "Koadi and Bodu Beru", side: "left", pin: [235, -126], look: [230, 2.5, -128], turn: 84, tilt: 14, far: 56, phone: 1.3, dusk: 0.42 },
   beach: { label: "The north beach", pin: [-190, -600], look: [-160, 0, -600], turn: 84, tilt: 17, far: 420, phone: 1.2, dusk: 0.85, rings: [[[-237, -650], [-75, -750], [-62, -550], [-200, -512]]] },
   leaving: { label: "Baarah", pin: [0, 0], look: [-60, 0, 40], turn: -374, tilt: 44, far: 3700, phone: 1.75 },
 } satisfies Record<string, Spot>;

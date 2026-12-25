@@ -120,7 +120,7 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .flight.ready canvas { opacity: 1; }
   .flight ~ * { position: relative; z-index: 1; }
   main:has(.flight) ~ .foot { position: relative; z-index: 1; }
-  .pins a { position: absolute; left: 0; top: 0; z-index: 1; visibility: hidden; opacity: 0; transition: opacity .3s, visibility .3s; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; line-height: 1; }
+  .pins a { position: absolute; left: 0; top: 0; z-index: 1; visibility: hidden; opacity: 0; transition: opacity .6s, visibility .6s; color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; line-height: 1; }
   .pins a.on { visibility: visible; opacity: 1; }
   .pins a::before { content: ""; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: var(--sun); box-shadow: 0 2px 8px rgb(0 20 40 / .45); }
   .pins a::after { content: ""; position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; }

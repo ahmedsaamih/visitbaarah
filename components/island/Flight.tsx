@@ -45,7 +45,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     const headline = document.querySelector<HTMLElement>(`[data-stop="${stops[0]}"] .stop-card`)!;
     const dim = () => { shade.current!.style.opacity = clamp(1.25 - scrollY / (box.clientHeight * 0.62)).toFixed(3); headline.style.opacity = innerWidth < 900 ? clamp(1.2 - scrollY / (box.clientHeight * 0.3)).toFixed(3) : ""; };
     const place = (from: number, t: number) => {
-      const w = world!, overview = !w.flying && ((from === 0 && t < 0.4) || (from >= stops.length - 2 && (from === stops.length - 1 || t > 0.75)));
+      const w = world!, overview = !w.flying && ((from === 0 && t < 0.5) || (from >= stops.length - 2 && (from === stops.length - 1 || t > 0.75)));
       const now = t > 0.5 ? from + 1 : from;
       if (now !== stop) { stop = now; setHere(now); }
       // Names stay off the words: beside them on wide screens, above them on phones
@@ -54,7 +54,9 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       // The place being visited gets its name first. A name that would cover another one shrinks to its dot
       const taken: [number, number, number, number][] = [], free = (a: number, b: number, c: number, d: number) => a > 4 && c < box.clientWidth - 4 && taken.every(([e, f, g, h]) => c < e || a > g || d < f || b > h);
       const all = [...(pins.current!.children as HTMLCollectionOf<HTMLElement>)].sort((a, b) => Number(b.dataset.pin === stops[now]) - Number(a.dataset.pin === stops[now]));
-      const spots = all.map((pin) => { const id = pin.dataset.pin as SpotId, p = w.flying ? null : w.project(id); return { pin, id, p, on: !!p && p.x > clear.left && p.x < box.clientWidth - 8 && p.y > (wide ? 84 : 146) && p.y < clear.bottom }; });
+      // Nothing over the view of the whole island. Closer in, only the three nearest places
+      const eye = w.target, near = overview || w.flying || eye.height > 1500 ? [] : all.map((pin) => { const [x, z] = SPOTS[pin.dataset.pin as SpotId].pin; return { pin, d: Math.hypot(x - eye.x, z - eye.z) - (pin.dataset.pin === stops[now] ? 1e4 : 0) }; }).sort((a, b) => a.d - b.d).slice(0, 3).filter((n) => n.d < 900).map((n) => n.pin);
+      const spots = all.map((pin) => { const id = pin.dataset.pin as SpotId, p = near.includes(pin) ? w.project(id) : null; return { pin, id, p, on: !!p && p.x > clear.left && p.x < box.clientWidth - 8 && p.y > (wide ? 84 : 146) && p.y < clear.bottom }; });
       for (const { p, on } of spots) if (p && on) taken.push([p.x - 9, p.y - 9, p.x + 9, p.y + 9]);
       for (const { pin, id, p, on } of spots) {
         pin.tabIndex = -1;

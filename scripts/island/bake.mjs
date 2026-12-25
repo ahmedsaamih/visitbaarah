@@ -139,6 +139,7 @@ for (let z = -1400; z < 1400; z += 8.6) for (let x = -1400; x < 1400; x += 8.6) 
   const bank = at(toInland, px, pz) < 16; // mangroves lean out over the lagoon edge
   if (s > (bank ? 1.2 : -5)) continue;
   const g = greenness(px, pz), wet = at(toInland, px, pz), open = at(toSea, px, pz), town = inside([px, pz], VILLAGE);
+  if (toLine([px, pz], [[211, -37], [192, 18]]) < 13 || (px > 205 && px < 262 && pz > -176 && pz < -76)) continue; // the Eid beaches
   if (Math.hypot(px - MOSQUE[0], pz - MOSQUE[1]) < 17 || Math.hypot(px - SHIPYARD[0], pz - SHIPYARD[1]) < 23) continue;
   const lived = town || nearHouse(px, pz, 24);
   if (inside([px, pz], PITCH) || g < (lived ? 0.3 : bank ? 0.3 : 0.62) || rand() > step(lived || bank ? 0.22 : 0.5, lived || bank ? 0.5 : 0.8, g) || roadNear([px, pz], 50) < (lived ? 3.6 : 5.5) || (lived && hits(px, pz, 0.9))) continue;
@@ -197,7 +198,7 @@ for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
     c = c.map((v, q) => (v > 172 ? 172 + (v - 172) * 0.42 : v) * [1, 0.98, 0.92][q]); // sand: warm and soft, not white
     const mud = step(9, 1, at(toInland, x, z)) * (0.55 + n2 * 0.4); c = c.map((v, q) => v * (1 - mud) + [92, 86, 64][q] * (0.85 + n1 * 0.3) * mud); // wet, dark margin of the lagoons
     if (Math.abs(x - MOSQUE[0]) < 24 && Math.abs(z - MOSQUE[1]) < 24) { const k = step(16, 13, Math.hypot(x - MOSQUE[0], z - MOSQUE[1]) + (n2 - 0.5) * 2) * 0.85; c = c.map((v, q) => v * (1 - k) + [158, 156, 150][q] * (0.86 + n1 * 0.28) * k); } // coral gravel yard
-    if (inside([x, z], PITCH)) c = [188, 170, 128].map((v, q) => v * (1 + (n2 - 0.5) * 0.12) + (Math.floor(x / 9) % 2 ? 4 : 0) - q);
+    if (inside([x, z], PITCH)) { const worn = fbm(x / 21, z / 21), pitch = [178 - worn * 34, 164 - worn * 20, 124 - worn * 30]; c = pitch.map((v) => v * (0.94 + fbm(x / 4, z / 4) * 0.12)); } // sand and thin grass
     for (let q = 0; q < 3; q++) out[q] += c[q] * (1 - shade[k]) * (1 - wet);
   }
   for (let q = 0; q < 3; q++) ground[k * 3 + q] = clamp(out[q], 0, 255);

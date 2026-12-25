@@ -54,7 +54,7 @@ export default async function HomePage() {
     ...(settings.heroImage && { image: settings.heroImage }),
   };
   const beach = tours.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
-  const stops: SpotId[] = ["sky", "harbour", "village", "kamanaa", "mosque", "ship", "mangroves", "wetland", "reef", "pitch", ...(beach ? ["beach" as const] : []), "leaving"];
+  const stops: SpotId[] = ["sky", "harbour", "village", "kamanaa", "mosque", "ship", "mangroves", "wetland", "reef", "baiypen", "koadi", ...(beach ? ["beach" as const] : []), "leaving"];
 
   return (
     <SiteShell askInFooter={false}>
@@ -133,11 +133,17 @@ export default async function HomePage() {
         <p>The reef starts at 8 metres and drops to about 25. Divers come for grey reef sharks, turtles, eagle rays and, in season, mantas.</p>
       </Stop>
 
-      <Stop at="pitch" anchor="culture">
-        <h2>Come for Eid</h2>
-        <p>Bodu beru drums go on into the night, dancers take to the streets in costume, and neighbours cook for each other. Visitors are guests, not an audience.</p>
+      <Stop at="baiypen" anchor="culture">
+        <h2>Eid al-Adha: Dhigu Baiypen</h2>
+        <p>Islanders gather on the beach by the old jetty and sit down together to one long, shared meal.</p>
         <p>Eid falls about 11 days earlier each year and rooms fill up, so <Link href="/contact" className="text-link">ask us for this year&apos;s dates</Link> before you book flights.</p>
         {culturalEvents.length > 0 && <Items items={culturalEvents} detail={(i) => ({ kind: culturalEvents[i].period || culturalEvents[i].category })} />}
+      </Stop>
+
+      <Stop at="koadi">
+        <h2>Eid al-Fitr: Koadi and Bodu Beru</h2>
+        <p>On the beach by the new jetty, people dress in palm leaves, cover themselves in charcoal and dance to the bodu beru drums. About nine in ten islanders take part.</p>
+        <p>Visitors are guests, not an audience.</p>
         {activities.length > 0 && <><h3>What&apos;s on</h3><Items items={activities} detail={(i) => ({ kind: activities[i].duration, price: priceText(activities[i].price, activities[i].priceUnit) })} /></>}
       </Stop>
 

@@ -34,9 +34,13 @@ float gust(vec2 p) { return cloud((p - WIND * uTime * 11.) / 74.) * .65 + cloud(
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
 `;
 
-/** Each tree changes from its detailed to its light version at its own distance, somewhere before uNear metres. */
+/**
+ * Trees come in a light and a detailed version of the same shape. Coming closer, the detailed one fades in over the light one,
+ * which leaves only once it is fully covered. Both distances are fixed, so a tree changes once and never flips back and forth.
+ */
 const SWAP = /* glsl */ `
-bool isNear(vec3 root) { return length(root.xz - cameraPosition.xz) < uNear * (.72 + .28 * hash(root.xz * .173)); }`;
+uniform float uShare;
+float ratio(vec3 root) { return distance(root, cameraPosition) / (uNear * (.94 + .12 * hash(root.xz * .173))); }`;
 
 export const GROUND_VS = /* glsl */ `
 varying vec3 vP;
@@ -144,12 +148,15 @@ void main() {
 export const LEAF_VS = /* glsl */ `
 ${COMMON}${SWAP}
 attribute float aLeaf;
-varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH;
+varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH, vFade;
 void main() {
   vec3 root = instanceMatrix[3].xyz; vK = aLeaf; vU = uv; vC = instanceColor; vH = clamp(position.y / 8., 0., 1.);
   vec4 w = instanceMatrix * vec4(position, 1.);
-  bool shown = isNear(root) == (LIGHT < 1);
-  if (!shown) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  float close = ratio(root), rank = hash(root.xz * .071 + 3.);
+  float keep = LIGHT > 0 ? smoothstep(.62, .74, close) * clamp((uShare - rank) * 9., 0., 1.) : 1.; // the light one shrinks away once hidden; from very high up some trees sink out of sight
+  vFade = LIGHT > 0 ? 1. : 1. - smoothstep(.78, .98, close);
+  if (keep < .01 || vFade < .01) { gl_Position = vec4(2., 2., 2., 1.); return; }
+  if (LIGHT > 0) w.xyz = root + (w.xyz - root) * keep;
 #if LIGHT < 1
   // Stiff trunk, bending crown: the lean grows with height. Fronds and leaves give way more than wood
   float g = gust(root.xz), high = max(position.y, 0.) / 8., own = hash(root.xz * .31) * 6.28, frond = step(.5, aLeaf) * step(aLeaf, 1.5);
@@ -165,7 +172,7 @@ void main() {
 export const LEAF_FS = /* glsl */ `
 ${COMMON}
 uniform sampler2D uLeaf;
-varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH;
+varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH, vFade;
 void main() {
   vec3 n = normalize(vN), c; float cover = 1.; float d = length(vP - cameraPosition);
   if (vK < 1.5) {
@@ -179,7 +186,7 @@ void main() {
     c += vC * vec3(1.,.9,.45) * (through * .8 + .10 * max(dot(n, uSun), 0.)) * tone * (1. - .75 * uDusk);
   } else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .62 + .34 * vH : .38 + .40 * vH);
   else c = vec3(.45,.38,.30) * light(n) * (.92 + .08 * sin(vP.y * 9.)) * (.8 + .3 * vH) * 1.15;
-  gl_FragColor = vec4(atmos(c, vP), cover);
+  gl_FragColor = vec4(atmos(c, vP), cover * vFade);
 }`;
 
 /* Houses: one box with a hipped roof, stretched per house. Windows light up at dusk. */
@@ -314,3 +321,24 @@ void main() { float e = abs(vU.x * 2. - 1.), w = .12 + vU.y * .88; float arm = s
 
 /* Darker water under the jetties. */
 export const SHADE_FS = /* glsl */ `varying vec2 vU; uniform float uDusk; void main() { vec2 e = smoothstep(vec2(0.), vec2(.03, .28), vU) * smoothstep(vec2(0.), vec2(.03, .28), 1. - vU); gl_FragColor = vec4(.01, .10, .12, e.x * e.y * mix(.62, .4, uDusk)); }`;
+
+/* People: arms and legs turn at the shoulder and hip. uMove is how lively they are: 1 dances, 0 sits and eats. */
+export const PEOPLE_VS = /* glsl */ `${COMMON}
+uniform float uMove, uDay; uniform vec2 uCrowd; attribute vec3 aCol; attribute vec2 aKind; varying vec3 vP, vN, vC; varying float vY;
+vec3 turnX(vec3 p, vec3 at, float a) { p -= at; float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z) + at; }
+void main() {
+  vec3 root = instanceMatrix[3].xyz, p = position, n = normal; float own = hash(root.xz * 1.7), beat = uTime * mix(1.1, 5.2, uMove) + own * mix(6.28, 1.4, uMove), part = aKind.y, side = part == 1. || part == 3. ? -1. : 1.;
+  if (part > 2.5) { float a = sin(beat + side * 1.57) * .42 * uMove; p = turnX(p, vec3(0., .84, 0.), a); n = turnX(n, vec3(0.), a); }
+  else if (part > .5) { float a = uMove > .1 ? sin(beat + side * .9 + own) * .5 * uMove : -max(0., sin(beat * .8 + side * 1.2 + own * 9.) - .35) * .55; vec3 at = vec3(0., uMove > .1 ? 1.37 : .62, 0.); p = turnX(p, at, a); n = turnX(n, vec3(0.), a); }
+  float lean = sin(beat * .5 + own * 9.) * (.02 + .14 * uMove) * p.y; p.x += lean; p.y += abs(sin(beat)) * .10 * uMove; p.z += sin(beat * .31 + own * 5.) * .05 * p.y;
+  vec3 skin = mix(vec3(.36,.23,.15), vec3(.58,.40,.27), hash(root.zx * 2.3)); float scarf = step(.52, own);
+  vC = aKind.x < .5 ? aCol : aKind.x < 1.5 ? instanceColor * (.93 + .07 * sin(position.y * 40.)) : aKind.x < 2.5 ? skin : mix(aCol, instanceColor * .85, scarf);
+  p *= smoothstep(own * .6, own * .6 + .4, uDay > .5 ? uCrowd.x : uCrowd.y); // people come and go one by one
+  vec4 w = instanceMatrix * vec4(p, 1.); vP = w.xyz; vN = normalize(mat3(instanceMatrix) * n); vY = position.y; gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+export const PEOPLE_FS = /* glsl */ `${COMMON}
+varying vec3 vP, vN, vC; varying float vY;
+void main() { vec3 n = normalize(vN); if (dot(n, cameraPosition - vP) < 0.) n = -n; float rim = pow(1. - max(dot(n, normalize(cameraPosition - vP)), 0.), 3.); gl_FragColor = vec4(atmos(vC * light(n) * 1.12 * (.72 + .28 * smoothstep(0., .7, vY)) + mix(vec3(.05), vec3(.30,.16,.08), uDusk) * rim, vP), 1.); }`;
+/* Soft shadow on the sand under each person. */
+export const FOOT_VS = /* glsl */ `varying vec2 vU; void main() { vU = uv * 2. - 1.; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }`;
+export const FOOT_FS = /* glsl */ `varying vec2 vU; uniform float uDusk; void main() { gl_FragColor = vec4(.10, .09, .08, pow(max(1. - length(vU), 0.), 1.3) * mix(.55, .4, uDusk)); }`;

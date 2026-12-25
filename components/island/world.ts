@@ -1,9 +1,10 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
-  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector3, WebGLRenderer, InstancedBufferGeometry,
+  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector2, Vector3, WebGLRenderer, InstancedBufferGeometry,
   type Texture,
 } from "three";
 import * as glsl from "./shaders";
+import * as folk from "./people";
 import * as make from "./shapes";
 import { KINDS, MANGROVE, PALM, leafPicture, leafyPalm, leafyTree } from "./trees";
 import { SPOTS, type Spot, type SpotId } from "./spots";
@@ -35,9 +36,9 @@ export class World {
   private scene = new Scene();
   private island = new Group();
   private under = new Group();
-  private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 0 }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
+  private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 220 }, uShare: { value: 1 }, uCrowd: { value: new Vector2(1, 0) }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
   private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
-  private boat!: Mesh; private eid = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
+  private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: { mesh: Mesh; r: number; y: number; speed: number; phase: number; squash: number }[] = [];
   private rings = new Map<number, ShaderMaterial>();
   private now: Pose | null = null; private trip: { from: Pose; start: number; to: number } | null = null; private drift = { x: 0, y: 0 };
@@ -77,7 +78,7 @@ export class World {
     const dome = new Mesh(new SphereGeometry(1, 32, 24), this.material(glsl.SKY_VS, glsl.SKY_FS, { side: DoubleSide, depthWrite: false }));
     dome.frustumCulled = false; dome.renderOrder = 2; // after the land: only the open sky gets drawn
     this.scene.add(dome);
-    const sea = new Mesh(new PlaneGeometry(90000, 90000).rotateX(-Math.PI / 2), this.material(glsl.GROUND_VS, glsl.GROUND_FS, { uniforms: { uGround: { value: ground }, uShore: { value: shore } } }));
+    const sea = new Mesh(groundGrid(), this.material(glsl.GROUND_VS, glsl.GROUND_FS, { uniforms: { uGround: { value: ground }, uShore: { value: shore } } }));
     sea.renderOrder = 1; this.island.add(sea);
     const clouds = new InstancedMesh(new PlaneGeometry(2, 2), this.material(glsl.CLOUD_VS, glsl.CLOUD_FS, { transparent: true, depthWrite: false }), 13), r = random(5), m = new Matrix4();
     for (let i = 0; i < 13; i++) { const a = r() * 6.28, far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
@@ -111,12 +112,14 @@ export class World {
     const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(this.phone ? 8 : 9, true) : leafyTree(k, 6, true)));
     for (const [tile, list] of tiles) {
       const mesh = new InstancedMesh(simple[Number(tile.split(",")[0])], light, list.length);
+      const rank = (at: number) => { let x = (data.getInt16(at, true) / 10) * 0.071 + 3, y = (data.getInt16(at + 2, true) / 10) * 0.071 + 3; const part = (v: number) => v - Math.floor(v); x = part(x * 123.34); y = part(y * 456.21); const d = x * (x + 45.32) + y * (y + 45.32); return part((x + d) * (y + d)); }; // same as hash() in the shaders
+      list.sort((a, b) => rank(a) - rank(b));
       list.forEach((at, i) => { this.seat(at, m, c); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
       mesh.computeBoundingSphere(); this.island.add(mesh); this.stands.push({ mesh, all: list.length });
     }
     // The detailed trees: a fixed number, always handed to whichever trees are closest to the camera
     const room = this.phone ? 150 : 330;
-    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 18 : 24), full, k === PALM ? Math.round(room * 1.7) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
+    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 18 : 24), full, k === PALM ? Math.round(room * 2) : k === MANGROVE ? Math.round(room * 0.6) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
   }
 
   private kindOf(at: number) { const kind = this.groveData.getUint8(at + 4); return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }
@@ -135,7 +138,7 @@ export class World {
     if (now && now - this.filled < 0.16 && moved < 400) return; // at most six times a second
     this.filled = now;
     this.groveAt = { x: p.x, z: p.z, y: p.y, turn };
-    const spread = Math.atan(Math.tan((this.camera.fov / 2) * RAD) * this.camera.aspect) * 1.25 + 0.42, l = Math.hypot(d.x, d.z) || 1, near: { at: number; far: number }[] = [], reach = p.y > 700 ? 0 : 560;
+    const spread = Math.atan(Math.tan((this.camera.fov / 2) * RAD) * this.camera.aspect) * 1.25 + 0.42, l = Math.hypot(d.x, d.z) || 1, near: { at: number; far: number }[] = [], full = (this.phone ? 150 : 230) * (0.55 + 0.45 * this.trees), reach = p.y > full ? 0 : Math.sqrt(full * full - p.y * p.y) * 1.08 + slack * 1.3;
     for (let i = Math.floor((p.x - reach) / CELL); i <= (p.x + reach) / CELL; i++) for (let j = Math.floor((p.z - reach) / CELL); j <= (p.z + reach) / CELL; j++) {
       const list = reach ? this.grove.get(cell(i * CELL + 1, j * CELL + 1)) : undefined; if (!list) continue;
       const x = (i + 0.5) * CELL - p.x, z = (j + 0.5) * CELL - p.z, far = Math.hypot(x, z);
@@ -144,16 +147,19 @@ export class World {
     }
     near.sort((a, b) => a.far - b.far);
     const used = new Array(KINDS + 1).fill(0), m = new Matrix4(), c = new Color();
-    let radius = near.length ? Math.min(reach, near[near.length - 1].far) : 0;
+    let cut = Infinity;
     for (const { at, far } of near) {
+      if (far > reach) break;
       const k = this.kindOf(at);
-      if (used[k] >= this.leafy[k].instanceMatrix.count * this.trees) { radius = far; break; }
+      if (used[k] >= this.leafy[k].instanceMatrix.count) { cut = Math.min(cut, far); continue; }
       this.seat(at, m, c); this.leafy[k].setMatrixAt(used[k], m); this.leafy[k].setColorAt(used[k]++, c);
     }
+    // Always the same distance. Only if a grove is too dense for the number of detailed trees does it shrink, and then slowly
+    const want = Math.min(full, cut === Infinity ? full : Math.hypot(Math.max(20, cut - slack), p.y) / 0.98), near0 = this.shared.uNear;
+    near0.value = now ? near0.value + (want - near0.value) * (want < near0.value ? 0.5 : 0.12) : want;
     this.leafy.forEach((mesh, k) => { mesh.count = used[k];
       for (const [part, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) { part.clearUpdateRanges(); part.addUpdateRange(0, used[k] * size); part.needsUpdate = true; } // send only what changed
     });
-    this.shared.uNear.value = Math.max(0.01, radius - slack * 1.5); // room for the camera to move before the next change
   }
 
   private addLamps(list: number[]) {
@@ -182,16 +188,37 @@ export class World {
     this.island.add(this.wake);
   }
 
-  /** Eid on the pitch: drummers and dancers in a ring, neighbours around them, strings of lights. */
+  /** The two Eids on the harbour beach: the long meal by the old jetty, and Koadi with Bodu Beru by the new one. */
   private addEid() {
-    const [cx, cz] = SPOTS.pitch.pin, people = new InstancedMesh(make.person(), this.solid(), 130), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), r = random(3), lights: number[] = [];
-    const dress = ["#f4b942", "#d8433a", "#2f8f6b", "#f3f0e6", "#2d6fa8", "#e8743b"];
-    for (let i = 0; i < 130; i++) { const ring = i < 26 ? 9 : i < 40 ? 4 : 17 + r() * 13, a = i < 26 ? (i / 26) * 6.283 : r() * 6.283; people.setMatrixAt(i, m.compose(new Vector3(cx + Math.cos(a) * ring, 0, cz + Math.sin(a) * ring), q.setFromAxisAngle(up, -a + 1.57), new Vector3(1.25, 1.2 + r() * 0.15, 1.25))); people.setColorAt(i, c.set(i < 26 ? dress[i % 2] : i < 40 ? "#f3f0e6" : dress[Math.floor(r() * 6)]).convertLinearToSRGB()); }
-    people.computeBoundingSphere(); this.eid.add(people); this.island.add(this.eid);
-    const poles = new make.Shape(), n = 10;
-    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, x = cx + Math.cos(a) * 33, z = cz + Math.sin(a) * 33, x2 = cx + Math.cos(b) * 33, z2 = cz + Math.sin(b) * 33; poles.tube([x, 0, z], [x, 7.4, z], 0.13, 0.09, [0.7, 0.66, 0.6], 4); for (let k = 0; k < 11; k++) { const t = k / 11, sag = Math.sin(t * Math.PI) * 1.5; lights.push(mix(x, x2, t), 7.3 - sag, mix(z, z2, t), 2.6); lights.push(mix(x, cx, t), 7.3 + t * 3.4 - sag, mix(z, cz, t), 2.4); } }
-    poles.tube([cx, 0, cz], [cx, 10.8, cz], 0.18, 0.1, [0.7, 0.66, 0.6], 5);
-    this.eid.add(new Mesh(poles.build(), this.solid())); this.addLamps(lights);
+    const r = random(3), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), some = this.phone ? 0.6 : 1, feet: [number, number, number, Group][] = [];
+    const dress = ["#c9412f", "#e8a838", "#2c7f8c", "#3f6f3d", "#7a3f78", "#e9e3d3", "#29507f", "#d97b6c", "#8fb7a6", "#f0ede4", "#b5552d", "#5b7fa3"], white = ["#efece2", "#e5dfd0", "#f4f1e8"];
+    type Person = [x: number, z: number, turn: number];
+    const add = (group: Group, shape: BufferGeometry, move: number, list: Person[], clothes: string[], size = 1.12) => {
+      const crowd = new InstancedMesh(shape, this.material(glsl.PEOPLE_VS, glsl.PEOPLE_FS, { side: DoubleSide, uniforms: { uMove: { value: move }, uDay: { value: group === this.feast ? 1 : 0 } } }), list.length);
+      list.forEach(([x, z, turn], i) => { const s = size * (0.9 + r() * 0.16); crowd.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(up, turn), new Vector3(s, s, s))); crowd.setColorAt(i, c.set(clothes[Math.floor(r() * clothes.length)]).convertLinearToSRGB()); feet.push([x, z, move < 0.1 ? 0.75 : 0.5, group]); });
+      crowd.computeBoundingSphere(); group.add(crowd);
+    };
+    // Dhigu Baiypen: one long meal, families along both sides, a few people serving
+    const A: [number, number] = [211, -37], B: [number, number] = [192, 18], long = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / long, uz = (B[1] - A[1]) / long, along = (t: number, side: number): [number, number] => [A[0] + ux * t - uz * side, A[1] + uz * t + ux * side], turn = Math.atan2(-uz, ux), mid = along(long / 2, 0);
+    const sit: Person[] = [], serve: Person[] = [];
+    for (const side of [-1, 1]) for (let t = 0.6; t < long - 0.4; t += 0.82 / some) if (r() < 0.93) { const [x, z] = along(t + (r() - 0.5) * 0.2, side * (1.12 + r() * 0.12)); sit.push([x, z, Math.atan2(uz * side, -ux * side) + (r() - 0.5) * 0.5]); }
+    for (let i = 0; i < 26 * some; i++) { const side = r() < 0.3 ? -1 : 1, [x, z] = along(r() * long, side * (2.4 + r() * 3.4)); serve.push([x, z, r() * 6.28]); }
+    for (let i = 0; i < 9; i++) serve.push([mid[0] + 9 + Math.cos(i * 0.7) * 2.6, mid[1] - 6 + Math.sin(i * 0.7) * 2, -i * 0.7 - 1.57]);
+    add(this.feast, folk.seated(), 0, sit, dress); add(this.feast, folk.standing(), 0.16, serve, dress);
+    const still = this.material(glsl.PEOPLE_VS, glsl.PEOPLE_FS, { side: DoubleSide, uniforms: { uMove: { value: 0 }, uDay: { value: 1 } } });
+    for (const [shape, x, z, a] of [[folk.longMeal(long), mid[0], mid[1], turn], [folk.kitchen(), mid[0] + 9, mid[1] - 6, 0.4]] as const) { const one = new InstancedMesh(shape, still, 1); one.setMatrixAt(0, m.makeRotationY(a).setPosition(x, 0.02, z)); one.setColorAt(0, c.set("#fff")); one.computeBoundingSphere(); this.feast.add(one); }
+    // Koadi: drummers in the middle, people in palm leaves and charcoal dancing around them, families at the edge
+    const cx = 239, cz = -131, taken: [number, number][] = [], spot = (x: number, z: number, gap: number) => { if ((x < 232 && Math.abs(z + 116.5 - (229 - x) * -0.25) < 3.6) || taken.some(([a, b]) => Math.hypot(a - x, b - z) < gap)) return false; taken.push([x, z]); return true; };
+    const drums: Person[] = [], leaves: Person[] = [], watch: Person[] = [];
+    for (let i = 0; i < 16; i++) { const a = i * 0.393, x = cx + Math.cos(a) * 3.6, z = cz + Math.sin(a) * 3; if (spot(x, z, 0.9)) drums.push([x, z, Math.atan2(cx - x, cz - z)]); }
+    for (let i = 0; i < 4200 && leaves.length < 250 * some; i++) { const a = r() * 6.283, d = 5.4 + Math.sqrt(r()) * 25, x = cx + Math.cos(a) * d * 0.62 - Math.sin(a) * d * 0.22, z = cz + Math.sin(a) * d * 1.25; if (x > 211 + (cz - z) * 0.2 && x < 256 && spot(x, z, 1.05)) leaves.push([x, z, Math.atan2(cx - x, cz - z) + (r() - 0.5) * 1.7]); }
+    for (let i = 0; i < 3000 && watch.length < 130 * some; i++) { const z = cz - 46 + r() * 92, x = 246 + r() * 15 - Math.abs(z - cz) * 0.12; if (spot(x, z, 0.95)) watch.push([x, z, Math.atan2(cx - x, cz - z) + (r() - 0.5) * 0.8]); }
+    add(this.dance, folk.drummer(), 0.55, drums, white); add(this.dance, folk.leafDancer(), 1, leaves, dress); add(this.dance, folk.standing(), 0.24, watch, dress);
+    for (const group of [this.feast, this.dance]) {
+      const list = feet.filter((f) => f[3] === group), shadow = new InstancedMesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), this.material(glsl.FOOT_VS, glsl.FOOT_FS, { transparent: true, depthWrite: false }), list.length);
+      list.forEach(([x, z, s], i) => shadow.setMatrixAt(i, m.makeScale(s, 1, s).setPosition(x - 0.12, 0.045, z + 0.1))); shadow.computeBoundingSphere(); shadow.renderOrder = 2; group.add(shadow); this.island.add(group);
+    }
+    this.addLamps([134, 9.1, -128, 14, 130, 9.1, -112, 14, 126, 9.1, -96, 14, 176, 9.1, -132.6, 14, 206, 9.1, -124.6, 14]); // the lights along the jetty
   }
 
   private addRings() {
@@ -286,14 +313,16 @@ export class World {
     u.uTime.value = time; u.uDusk.value = view.dusk; u.uUnder.value = under ? 1 : 0;
     u.uSun.value.copy(DAY_SUN).lerp(DUSK_SUN, u.uDusk.value).normalize();
     u.uCloud.value = clamp((far - 700) / 1200); u.uWide.value = clamp(far * 0.0042, 0.5, 9);
-    this.eid.visible = u.uDusk.value > 0.15; this.island.visible = !under; this.under.visible = under;
+    const beach = Math.hypot(position.x - 220, position.y, position.z + 70) < 1100; const later = clamp((u.uDusk.value - 0.1) / 0.16);
+    for (const [group, size] of [[this.dance, later], [this.feast, 1 - later]] as const) { group.visible = beach && size > 0.02; } // one Eid at a time
+    u.uCrowd.value.set(1 - later, later); this.island.visible = !under; this.under.visible = under;
     this.camera.near = under ? 0.3 : clamp(position.y * 0.08, 0.6, 60); this.camera.position.copy(position); this.camera.lookAt(look);
     // Keep the place clear of the text: beside the card on wide screens, above it on phones
     const wide = this.width >= 900;
     this.camera.setViewOffset(this.width, this.height, wide ? -this.width * 0.17 : 0, wide ? 0 : this.height * 0.2, this.width, this.height);
     if (!under) this.fillGrove(seconds);
-    // From high up the trees are a few pixels each and already painted on the ground, so fewer are drawn
-    const share = (1 - clamp((position.y - 180) / 1500) * 0.6) * (0.55 + 0.45 * this.trees); for (const { mesh, all } of this.stands) mesh.count = Math.ceil(all * share);
+    // Only from very high up, where a tree is a few pixels, are some left out. They sink away slowly instead of vanishing
+    const share = (1 - clamp((position.y - 900) / 1300) * 0.5) * (0.6 + 0.4 * this.trees); u.uShare.value = share; for (const { mesh, all } of this.stands) mesh.count = Math.min(all, Math.ceil(all * Math.min(1, share + 0.03)));
     for (const [stop, paint] of this.rings) { const on = this.trip ? (stop === this.trip.to ? done * 3 - 2 : 0) : stop === from ? 1 - t * 2.4 : stop === to ? t * 3 - 2 : 0; paint.uniforms.uOn.value = clamp(on); }
     this.moveBoats(from, t, stay, time);
     for (const s of this.swimmers) { const p = s.phase + time * s.speed, d = Math.sign(s.speed); s.mesh.position.set(REEF.x + Math.cos(p) * s.r * s.squash, REEF.y + s.y + Math.sin(p * 2) * 0.5, REEF.z + Math.sin(p) * s.r); s.mesh.rotation.y = Math.atan2(-Math.sin(p) * s.squash * d, Math.cos(p) * d); }
@@ -353,4 +382,13 @@ function grain() {
   const r = random(41), out = new Uint8Array(256 * 256 * 4).map(() => Math.floor(r() * 256)), t = new DataTexture(out, 256, 256, RGBAFormat);
   t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = t.minFilter = LinearFilter; t.needsUpdate = true;
   return t;
+}
+
+/** The ground as many pieces, small around the island. One sheet to the horizon would sit decimetres off and swallow feet. */
+function groundGrid() {
+  const lines = [-45000, -16000, -6000, -3000]; for (let v = -1800; v <= 1800; v += 120) lines.push(v); lines.push(3000, 6000, 16000, 45000);
+  const n = lines.length, g = new BufferGeometry(), index: number[] = [];
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+  g.setAttribute("position", new BufferAttribute(new Float32Array(lines.flatMap((z) => lines.flatMap((x) => [x, 0, z]))), 3)); g.setIndex(index);
+  return g;
 }
