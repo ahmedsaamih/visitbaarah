@@ -65,7 +65,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     };
     /** Left alone, the page scrolls itself to the end. Any scroll, touch or key takes over at once; later it goes on from there. */
     const drift = (now: number, real: number) => {
-      const busy = now < wake || calm.matches || Math.abs(progress() - at) > 0.6 || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
+      const busy = now < wake || calm.matches || driving || Math.abs(progress() - at) > 0.6 || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
         || document.querySelector(".burger[aria-expanded=true]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.type === "Range";
       if (busy) { auto = -1; speed = 0; beat = 1 / 60; return; }
       if (auto < 0) auto = trail = scrollY;
@@ -79,7 +79,21 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     // Finger, wheel, mouse and keys say when a person takes over. The page's own position can't: iPhones report it a moment late, so it is
     // only believed when it is nowhere near the last second of the tour (a tap on the status bar, a jump by the browser)
     const finger = () => { auto = -1; wake = world ? performance.now() + 8000 : Infinity; };
-    const scrolled = () => { if (auto < 0 || scrollY > auto + 60 || scrollY < trail - 60) touched(); };
+    const scrolled = () => { if (auto < 0 || scrollY > auto + 60 || scrollY < trail - 60) { if (!driving) touched(); else if (Math.abs(scrollY - y) > 90) { driving = false; touched(); } } };
+    // Swipes and the wheel drive the page through here, so that it never runs ahead of the camera: text and picture stay together.
+    // Keys, links, the scroll bar and screen readers scroll the page as usual, and the camera follows
+    let y = 0, aim = 0, held = false, grip = 0, flick = 0, gripTime = 0, driving = false;
+    const yOf = (p: number) => { const i = clamp(Math.floor(p / 2), 0, marks.length - 1), m = marks[i], next = marks[i + 1], f = p - i * 2; return f <= 1 || !next ? m.hold + (m.leave - m.hold) * clamp(f) : m.leave + (next.hold - m.leave) * (f - 1); };
+    const LEAD = 0.5; // how far the page may be ahead of the camera, in stops or flights
+    const steer = (seconds: number) => {
+      if (!driving || auto >= 0 || world!.flying) return; const bottom = document.documentElement.scrollHeight - innerHeight, last = marks.length * 2 - 1;
+      const high = at + LEAD >= last ? bottom : yOf(at + LEAD), low = at - LEAD <= 0 ? 0 : yOf(at - LEAD);
+      aim = clamp(aim, at - 1.4 <= 0 ? 0 : yOf(at - 1.4), at + 1.4 >= last ? bottom : yOf(at + 1.4)); // a hard swipe carries on for a place or so, not to the end
+      const to = clamp(aim, Math.min(low, y), Math.max(high, y)); y += (to - y) * (1 - Math.exp(-seconds * (held ? 22 : 7)));
+      if (Math.abs(aim - y) < 0.5 && !held) driving = false; scrollTo({ top: y, behavior: "instant" });
+    };
+    const take = () => { if (!driving) { y = aim = scrollY; driving = true; } };
+    const free = (e: Event) => !world || calm.matches || (e.target as Element).closest?.("dialog, input, textarea, select") || document.querySelector(".burger[aria-expanded=true]");
     // The dark ground behind the headline fades as the headline leaves
     const headline = document.querySelector<HTMLElement>(`[data-stop="${stops[0]}"] .stop-card`)!;
     const dim = () => { shade.current!.style.opacity = clamp(1.25 - scrollY / (box.clientHeight * 0.62)).toFixed(3); headline.style.opacity = innerWidth < 900 ? clamp(1.2 - scrollY / (box.clientHeight * 0.3)).toFixed(3) : ""; };
@@ -142,7 +156,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       if (!world) return;
-      const previous = last, real = Math.min(0.3, (now - last) / 1000), dt = Math.min(0.1, (now - last) / 1000); drift(now, Math.min(0.4, (now - last) / 1000)); // real time, so a slow device takes as long as a fast one
+      const previous = last, real = Math.min(0.3, (now - last) / 1000), dt = Math.min(0.1, (now - last) / 1000); drift(now, Math.min(0.4, (now - last) / 1000)); steer(real); // real time, so a slow device takes as long as a fast one
       const goal = progress(), quiet = calm.matches || paused.current; last = now;
       const before = at;
       at = at < 0 ? goal : calm.matches ? Math.round(goal / 2 - 0.2) * 2 + 0.5 : world.flying || Math.abs(goal - at) < 0.0004 ? goal : follow(at, goal, real);
@@ -164,14 +178,14 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       const section = target.closest<HTMLElement>("[data-stop]")!, to = stops.indexOf(section.dataset.stop as SpotId);
       if (!calm.matches && to !== stop) { world!.flyTo(to, performance.now() / 1000); main.classList.add("flying"); }
       history.pushState(null, "", hash);
-      auto = -1; section.scrollIntoView({ behavior: "instant" });
+      auto = -1; driving = false; section.scrollIntoView({ behavior: "instant" });
       at = progress();
       const title = section.querySelector<HTMLElement>("h1, h2")!; title.tabIndex = -1; title.focus({ preventScroll: true });
     };
     go.current = (to) => { const id = stops[to]; if (world && id) jump(document.getElementById(id)!, to ? `#${id}` : location.pathname); };
     /** Back to the opening view behind a short fade: no scrolling back, no flight in reverse. */
     const restart = () => {
-      const top = () => { if (gone) return; auto = -1; history.replaceState(null, "", location.pathname); scrollTo({ top: 0, behavior: "instant" }); at = -1; seen = -1; const title = headline.querySelector<HTMLElement>("h1")!; title.tabIndex = -1; title.focus({ preventScroll: true }); wake = world ? performance.now() + START : Infinity; };
+      const top = () => { if (gone) return; auto = -1; driving = false; history.replaceState(null, "", location.pathname); scrollTo({ top: 0, behavior: "instant" }); at = -1; seen = -1; const title = headline.querySelector<HTMLElement>("h1")!; title.tabIndex = -1; title.focus({ preventScroll: true }); wake = world ? performance.now() + START : Infinity; };
       if (calm.matches) return top();
       main.classList.add("cut"); setTimeout(() => { top(); setTimeout(() => main.classList.remove("cut"), 120); }, 300);
     };
@@ -202,7 +216,16 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     watch.observe(box); watch.observe(document.getElementById("main")!);
     dim(); addEventListener("scroll", dim, { passive: true }); document.addEventListener("click", click, true); addEventListener("pointermove", move, { passive: true });
     const keys = (e: KeyboardEvent) => { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) touched(); }, signal = new AbortController(), on = { passive: true, signal: signal.signal };
-    addEventListener("scroll", scrolled, on); addEventListener("wheel", touched, on); addEventListener("keydown", keys, on);
+    const steered = { passive: false, signal: signal.signal };
+    addEventListener("wheel", (e) => { touched(); if (free(e) || e.ctrlKey) return; e.preventDefault(); take(); aim += e.deltaY * (e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? innerHeight : 1); }, steered);
+    addEventListener("touchstart", (e) => { if (free(e) || e.touches.length > 1) { held = false; return; } grip = e.touches[0].clientY; gripTime = e.timeStamp; flick = 0; if (driving) aim = y; }, on);
+    addEventListener("touchmove", (e) => {
+      if (free(e) || e.touches.length > 1 || !e.cancelable) return; const now = e.touches[0].clientY, moved = grip - now; if (!held && Math.abs(moved) < 5) return;
+      if (!held && scrollY <= 0 && moved < 0) return; // pulling down at the top still refreshes the page
+      e.preventDefault(); take(); held = true; aim += moved; const pace = moved / Math.max(8, e.timeStamp - gripTime); flick = flick * 0.6 + pace * 0.4; grip = now; gripTime = e.timeStamp;
+    }, steered);
+    for (const name of ["touchend", "touchcancel"]) addEventListener(name, (e) => { if (held && e.timeStamp - gripTime < 90) aim += flick * 420; held = false; }, on); // it glides on after the finger lets go
+    addEventListener("scroll", scrolled, on); addEventListener("keydown", keys, on);
     for (const name of ["touchstart", "touchmove"]) addEventListener(name, finger, on);
     addEventListener("mousedown", touched, on);
     for (const name of ["touchend", "touchcancel"]) addEventListener(name, touched, on);

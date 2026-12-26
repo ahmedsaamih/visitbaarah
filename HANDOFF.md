@@ -18,7 +18,7 @@ Private preview of `text-reveal` (Vercel login, **live database**: no test booki
 
 ## To do, in this order
 
-1. **Hear from the owner** about the last round: do the trees change unnoticed, is the camera's pace right, is it smooth on the iPhone (mosque and mangroves are the heaviest)?
+1. **Hear from the owner** about the last round. They reported missing text boxes and a jump to the end of the page; the cause was the page running ahead of the slowed camera. Fixed 26 Dec, **to be confirmed on their iPhone**: are the boxes back, does swiping feel right (or too heavy: `LEAD`, `PACE`, `SPEED` in Flight.tsx), do the trees change unnoticed, is it smooth at the mosque and mangroves?
 2. **The remaining seven places** still have the old boxes. Asked the owner, no answer yet. Send a short plan first. Proposed:
    - Harbour: from the arriving speedboat, into clear deep turquoise. Its three steps and price list are long; the list can open from a button.
    - The people: from a house, into a warm evening with lit windows. The cards of places to stay are too long for one screen.
@@ -54,7 +54,7 @@ git checkout text-reveal
 bash scripts/island/check/setup.sh        # test site with a throwaway database: http://192.168.100.39:3111 (home Wi-Fi)
 cd /tmp/iw                                # the test tools, rebuilt by setup.sh
 bash eng.sh flow.mjs webkit               # links, menu, headings; also with chromium
-bash eng.sh swipe.mjs webkit              # fast swipes
+bash eng.sh real.mjs webkit               # finger swipes: every text shown, no jumps. Run it after any scroll change
 T=290 bash eng.sh auto.mjs webkit 390x844 # auto scroll, with times
 bash eng.sh mid.mjs webkit 390x844 mosque 0.2 0.5 1   # pictures of an opening, in /tmp/iw/out
 fuser -k 3111/tcp 55432/tcp               # stop the test site afterwards

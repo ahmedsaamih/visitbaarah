@@ -29,7 +29,7 @@ Open this only for the part you are working on. The state of things and the to-d
 - **Step 2 (planned, send a plan first):** harbour from the speedboat into deep turquoise; the people from a house into a warm evening; Kamanaa Magu from the road into golden afternoon; wetland from a Rhizophora mucronata into morning mist; reef from the turtle into light beams; Dhigu Baiypen from the long table, festive; Koadi Kendun from the drummers, the edge pulsing. These stops still have the old boxes.
 - **The mangrove tree** is a real Rhizophora model the owner downloaded (scripts/island/mangrove/, slimmed from 365,000 to about 60,000 triangles, loads after the island). A hand-built Bruguiera was rejected: "looks like a chilli tree". The owner's photos show stilt roots standing in water and a full round crown. The original GLB was only in /tmp/rhiz; ask the owner to download it again if it has to be baked anew.
 - **Coconut palm:** the palms close to the camera are a real model the owner sent (evolveduk, CC BY; scripts/island/palm/, 592 triangles, 95 KB, `realPalm` in trees.ts). Distant palms are a light version of the same model (83 triangles). If the file doesn't load, the hand-built close palm is used.
-- **The journey has its own pace (owner's wish, 26 Dec):** people swipe fast and skipped the openings. The page still scrolls freely, but the camera follows at a top speed (`PACE`, `SPEED` in Flight.tsx) and waits at every told stop until the opening has played and stood for `HOLD` seconds. Boxes of places not reached yet stay hidden (`main.behind`). Jumps of more than about five places fly straight there. Test: `bash eng.sh swipe.mjs webkit`.
+- **Page and camera move together (26 Dec):** people swipe fast and skipped the openings. Swipes and the wheel are taken over (`steer`, `take` in Flight.tsx) and move the page at the camera's pace, at most `LEAD` ahead; a hard swipe carries on for about one place. The camera waits at every told stop until the opening has played (`HOLD`). Keys, links, the scroll bar and screen readers scroll as usual and the camera follows; long jumps fly straight there. **Don't let the page run free ahead of a slow camera:** that hid all text boxes and jumped to the end (found by the owner; the old test swiped the wrong way and missed it).
 - **Trees changing from light to detailed (owner saw them "grow and shrink"):** never scale trees in or out. Both versions stand still and cross-fade; distant palms are made from the same model as the close ones; every tree has one fixed rank (`rankOf`, carried in the instance matrix) so that both versions leave out the same trees.
 - **More real trees from the owner (26 Dec, scripts/island/plants/):** 10 frangipani around the old mosque, about 580 pandanus on both banks of the mangrove lagoons plus 9 at the hidden lagoon, 26 banana patches in the forest. `place.mjs` turns existing trees in `placements.bin` into these, so positions and painted shadows stay; run it again after every `scripts/island/bake.mjs`. Detailed only within 130 m of the camera (`plantNear` in world.ts), as the owner asked.
 - **To confirm with the owner:** "hidden lagoon" is taken to be the small one alone in the western arm (x -866, z 136; `HIDDEN` in place.mjs). The other mosques' positions are unknown (`FRANGIPANI` in place.mjs has only the old one).
@@ -84,7 +84,7 @@ Open this only for the part you are working on. The state of things and the to-d
 - **Before every push, build a clean copy in another folder** (`git clone . /tmp/clean`, link `node_modules`, `npx next build`). The first publish of the island failed because a test tool pointed at a path that exists only on this PC.
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
-- `bash eng.sh swipe.mjs webkit` hard swipes: every opening must still play. `exit.mjs` how gently the camera leaves.
+- `bash eng.sh real.mjs webkit` real finger swipes to the end: every text shown, page and camera together, no jumps. `exit.mjs` how gently the camera leaves.
 - `T=290 bash eng.sh auto.mjs webkit 390x844` can take 5 minutes. Before serving again after a break use `setup.sh`, not `serve.sh`: the test database may be off.
 
 ## Known, accepted for now
@@ -107,3 +107,5 @@ Open this only for the part you are working on. The state of things and the to-d
 - 25 Dec: both Eids on the harbour beach; Kamanaa Magu, old mosque and Kalhuohfummi stops; real houses, jetties, palms, waves, wind.
 - 25 Dec: first version of the island flight.
 
+
+- 26 Dec: Vercel logs checked: no crashes. One harmless warning from the database driver about `sslmode`; it matters only when upgrading `pg` to version 9.
