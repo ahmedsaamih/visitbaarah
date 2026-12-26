@@ -7,12 +7,12 @@
 
 ---
 
-## START HERE: the 3D island (branch `island-flight`)
+## START HERE: the 3D island homepage (live since 26 Dec 2026)
 
-**The current work.** The homepage becomes one long scroll over a 3D Baarah: the camera flies from place to place and each stop shows its text. Everything is on branch `island-flight`.
+**The homepage is one long scroll over a 3D Baarah:** the camera flies from place to place and each stop shows its text. Built on branch `island-flight`, merged to `main` and published on 26 Dec 2026 when the owner said "push, promote to production". `caefc27` is the last version without the island (to go back: revert to it, or promote the older deployment in Vercel).
 
 **Rules the owner has set**
-- **Nothing is pushed.** Commit locally only until the owner says "push". `main` is the live site and deploys on push.
+- **Push only when the owner says so**, each time. `main` is the live site and deploys on push. New work: commit locally on `island-flight` (or a new branch), show it on the home network, wait for "push".
 - **Send a short plan and wait for a yes before changing anything.** A reference link is an idea, not an order to redo everything.
 - Do not delete the Playwright Docker image (`mcr.microsoft.com/playwright:v1.56.1-noble`) or other big downloads without asking.
 - Test in WebKit (Safari) as well as Chrome, and say what was not tested.
@@ -62,10 +62,12 @@
 - `bash eng.sh eng.mjs webkit 390x844 w reef mosque` photographs stops of the real page (`webkit` or `chromium`).
 - `bash eng.sh engm.mjs …` is the same with animations on. `bash cap.sh speed.mjs` compares how fast the camera leaves the reef with an older build (`b-old.js`).
 - Text from the database is cached for an hour: after changing test data, delete `.next/cache/fetch-cache` and serve again.
+- `bash eng.sh live.mjs webkit` looks at the published site without changing anything.
 - `bash eng.sh flow.mjs webkit` checks links, scrolling, headings and the page without 3D. Update its stop numbers when stops change.
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
 ### Progress (newest first)
+- 26 Dec: published to production. Extra "Bodu Eid" entry removed.
 - 26 Dec: one-way camera tried and reverted at the owner's request; reef keeps fewer small fish, bigger sharks and turtles.
 - 26 Dec: reef filled with much more life, wider view, gentler flights; handoff started.
 - 26 Dec: reef rebuilt with real animal models and coral scans; four kinds of Maali.
@@ -73,13 +75,13 @@
 - 25 Dec: first version of the island flight.
 
 ### Open points
+- **Waiting for the owner: which Eid has Koadi?** The page puts Koadi, Maali and Bodu Beru at Eid al-Fitr, as the owner confirmed on 26 Dec. But Visit Maldives and Maldives Insider link Koadi and Maali to the Bodu Mas celebration, which Maldives Insider places at Eid al-Adha. If they belong to al-Adha, change the headings of the `baiypen` and `koadi` stops in `app/page.tsx`.
 - Reef: check smoothness on the owner's phone (about 0.7 million triangles there); loading can be optimised later.
 - Laptop Chrome is still a bit rough; the owner's laptop draws on its Intel chip, not the RTX 3060. Accepted for now, optimise later.
 - Boats are the most cartoonish part: find a realistic dhoni and speedboat, or rebuild from photos. Show the options first.
 - Kamanaa Magu's text is thin: ask the owner why it matters.
 - The mosque's date differs between sources (1690s or about 1500), and which side its minaret stands on is a guess.
 - The reef text mentions eagle rays, but there is none in the scene.
-- The live site still says the boat takes 45 minutes. Needs the owner's yes to change.
 - Not tested: a real phone or laptop by me; the owner reports iPhone Safari is smooth.
 
 ---
@@ -134,6 +136,7 @@ visitbaarah/
 │   ├── admin/                ← Admin panel pages (protected by middleware)
 │   └── api/                  ← REST API routes (admin CRUD + public booking)
 ├── components/
+│   ├── island/               ← The 3D homepage (see START HERE)
 │   ├── site/                 ← Public site: layout, forms, cards, gallery
 │   └── admin/                ← Admin shell, shared UI, photo manager
 ├── db/
@@ -144,6 +147,8 @@ visitbaarah/
 │   ├── blob.ts               ← Vercel Blob helpers
 │   ├── plunk.ts              ← Email sending
 │   └── telegram.ts           ← Telegram notification helpers
+├── public/island/            ← Baked files for the 3D island
+├── scripts/island/           ← Data download, baking, sources and checks
 ├── public/images/
 │   └── emblem.webp           ← Logo emblem, transparent (icons are in app/)
 └── drizzle/                  ← SQL migration files
@@ -161,20 +166,21 @@ Tokens are at the top of `.site` in `app/globals.css`: mangrove green (`--leaf`)
 
 The homepage (`app/page.tsx`) is a server component. It fetches all data in a single `Promise.all` call, cached for 1 hour with the `homepage` tag (invalidate with `revalidateTag("homepage")`).
 
-| Section | Shows when | Data source |
+The page is a list of stops (`<Stop>`), each tied to a place in `components/island/spots.ts`. If the browser can't show 3D, a still picture stays behind the same text.
+
+| Stop | Shows when | Text and data |
 |---|---|---|
-| Hero | Always | `settings.hero_image_url` |
-| Stats bar | Always | Hardcoded (Haa Alif, Agriculture, HAQ airport) |
-| 01 Discover | Always | Hardcoded text + `settings.about_image_url` |
-| 02 Explore | `tours.length > 0` | `tours` table |
-| 03 Events | `activities.length > 0` | `activities` table |
-| Where to Stay | `roomTypes.length > 0` | `room_types` table |
-| 04 Getting Around | Always | `services` table (optional; shows CTA card if empty) |
-| Dining | `menuItems.length > 0` | `menu_items` table |
-| Gallery | `gallery.length > 0` | `media` table where `entity_type = 'gallery'` |
-| Reviews | `testimonials.length > 0` | `testimonials` (published + approved only) |
-| Plan Your Visit CTA | Always | Static |
-| Footer | Always | `settings.social_*_url` |
+| Sky (opening) | Always | Fixed text |
+| Harbour, "Getting to Baarah" (`#getting-here`) | Always | Fixed text + `services` |
+| The people (`#places`) | Always | Fixed text + `settings.about_image_url` + featured `businesses` |
+| Kamanaa Magu, old mosque, Kalhuohfummi (`#history`) | Always | Fixed text |
+| Mangrove lagoons (`#nature`), wetland, reef | Always | Fixed text |
+| Dhigu Baiypen (`#culture`) | Always | Fixed text |
+| Koadi and Bodu Beru | Always | Fixed text + `activities` ("What's on") |
+| North beach | When any of these has content | `tours`, `cultural_events` without the Eids, `menu_items`, gallery `media`, `testimonials` |
+| Leaving | Always | Fixed text, data and model credits (required by the licences) |
+
+`settings.hero_image_url` is now used only as the picture for shared links.
 
 ---
 
@@ -271,12 +277,11 @@ node -e "const b=require('bcryptjs'); b.hash('yourpassword',10).then(console.log
 - OTP-based admin password reset via email
 - SEO: sitemap, robots.txt, Open Graph meta, canonical URLs
 
-## Current state (25 Dec 2026)
+## Current state (26 Dec 2026)
 
-- **Live on `main`**: the admin redesign (commit 621b0f8).
-- **Public site rebuild**: live since 25 Dec 2026 (commit `d2b049c`). Live check passed in WebKit and Chromium.
-- **To publish**: push to `main`; Vercel deploys it, and the build applies schema changes to the live database through `drizzle-kit push`.
-- **Tested** in WebKit and Chromium at 320, 390, 820 and 1440 px on a throwaway database. Not tested on a real iPhone.
+- **Live on `main`**: admin redesign, public site rebuild (both 25 Dec) and the 3D island homepage (26 Dec).
+- **To publish**: with the owner's yes, push to `main`; Vercel deploys it, and the build applies schema changes to the live database through `drizzle-kit push`.
+- **For the owner**: add `PLUNK_API_KEY` and `TELEGRAM_BOT_TOKEN` in Vercel (until then new bookings and messages show only in the admin); set Kaaminee Stay's type to Guesthouse; confirm the rights to the hero photo; test a photo upload from a phone; read the waiting inquiry.
 
 ## End-to-end test
 
