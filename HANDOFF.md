@@ -46,6 +46,8 @@
 - **Still mode** (animations off) draws only when something changes: after late loading, force a redraw (`seen = -1`).
 - **Mangrove lagoons are still water:** no waves there.
 - **Flights:** the camera starts from rest, rises, crosses, then comes down; long flights get more scrolling (`flight()` in Stop.tsx) and more seconds when clicked. The owner found fast, sudden departures unpleasant.
+- **One-way camera:** the owner disliked the camera swinging in all directions. It must fly in, circle slowly and fly out, always turning the same way: every `turn` in spots.ts is larger than the one before. After changing a stop, run `bash cap.sh turns.mjs` in `/tmp/iw`; it must report 0 direction changes.
+- **Reef balance (owner's wish):** fewer small fish, big close sharks, turtles more than half the size of the mantas.
 - **Reef on phones** has its own arrangement: a phone sees a strip about 9 m wide, so corals and shoals are gathered there and the view looks a little higher.
 - **Events from the admin** (Culture) show under "Island events" at the north beach stop, not in the Eid boxes: the owner asked for the Eid box to hold only its own text.
 - Maali faces are plain on purpose, so they don't look like caricatures.
@@ -62,6 +64,7 @@
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
 ### Progress (newest first)
+- 26 Dec: camera circles one way through the whole journey; reef has fewer small fish, bigger sharks and turtles.
 - 26 Dec: reef filled with much more life, wider view, gentler flights; handoff started.
 - 26 Dec: reef rebuilt with real animal models and coral scans; four kinds of Maali.
 - 25 Dec: both Eids on the harbour beach; Kamanaa Magu, old mosque and Kalhuohfummi stops; real houses, jetties, palms, waves, wind.

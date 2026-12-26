@@ -43,7 +43,7 @@ export class World {
   private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: sea.Swimmer[] = []; private seaPicture = { value: null as Texture | null }; private gone = false;
   private rings = new Map<number, ShaderMaterial>();
-  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number; long: number } | null = null; private drift = { x: 0, y: 0 };
+  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number; long: number } | null = null; private drift = { x: 0, y: 0 }; private rest = new Map<number, number>(); private time: number | null = null;
   private width = 1; private height = 1; private phone = false; private ratio = 1; private device = 1; private level = 0; private trees = 1; private pace: number[] = []; private before = 0; private useless = 0; private settled = false; private waitUntil = 0; private filled = 0;
 
   constructor(canvas: HTMLCanvasElement, private stops: SpotId[], phone: boolean) {
@@ -83,7 +83,8 @@ export class World {
     const sea = new Mesh(groundGrid(), this.material(glsl.GROUND_VS, glsl.GROUND_FS, { uniforms: { uGround: { value: ground }, uShore: { value: shore } } }));
     sea.renderOrder = 1; this.island.add(sea);
     const clouds = new InstancedMesh(new PlaneGeometry(2, 2), this.material(glsl.CLOUD_VS, glsl.CLOUD_FS, { transparent: true, depthWrite: false }), 13), r = random(5), m = new Matrix4();
-    for (let i = 0; i < 13; i++) { const a = r() * 6.28, far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
+    for (let i = 0; i < 13; i++) { let a = r() * 6.28; const clear = (v: number) => [SPOTS.sky.turn, SPOTS.leaving.turn].every((t) => Math.cos(v - Math.PI / 2 + t * RAD) < 0.72); for (let k = 0; k < 40 && !clear(a); k++) a = r() * 6.28; // none between the island and the first or last view
+      const far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
     clouds.frustumCulled = false; clouds.renderOrder = 5; this.island.add(clouds);
   }
 
@@ -268,25 +269,26 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     const r = random(21), life = new Group(), paint = (motion: number, defines = {}) => this.material(glsl.SEA_VS, glsl.SEA_FS, { side: DoubleSide, defines, uniforms: { uMotion: { value: motion }, uSea: this.seaPicture } });
     const coral = paint(0);
     for (const [key, list] of sea.plantCorals(this.phone ? 0.5 : this.level > 0 ? 0.72 : 1, narrow, r, REEF, new Vector3(-46, 0, 5))) { const mesh = new InstancedMesh(models.get(key)!, coral, list.length); list.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); }); mesh.computeBoundingSphere(); life.add(mesh); }
-    const animal = (name: string, motion: number, size: number, centre: [number, number], loop: [number, number], high: number, speed: number, phase: number) => { const mesh = new InstancedMesh(models.get(name)!, paint(motion), 1); mesh.setColorAt(0, new Color(1, 1, 1)); mesh.frustumCulled = false; life.add(mesh); this.swimmers.push({ mesh, size, centre: [centre[0], 2 + (centre[1] - 2) * narrow], r: [loop[0], loop[1] * (this.phone ? 0.36 : 1)], high: high + (this.phone ? 1.8 : 0), speed, phase }); };
-    animal("shark0", 1, 2.1, [-20, 0], [7, 16], 1.6, 0.11, 2.2); animal("shark0", 1, 1.8, [-8, 5], [12, 21], 4.6, 0.095, 0.9); animal("shark0", 1, 1.9, [-12, -6], [12, 18], 0.8, -0.1, 4.3); animal("shark0", 1, 1.7, [-4, 8], [14, 22], 6, -0.085, 1.7);
-    animal("manta0", 2, 4.6, [-14, 3], [10, 17], 4.6, 0.075, 1.4); animal("manta0", 2, 3.9, [-6, -6], [13, 20], 6.6, 0.066, 4.4); animal("turtle0", 3, 1.25, [-27, 2], [4.5, 9], -4.6, -0.065, 3.1); animal("turtle0", 3, 1.05, [-16, -9], [6, 7], 1.2, 0.06, 0.6);
+    const animal = (name: string, motion: number, size: number, centre: [number, number], loop: [number, number], high: number, speed: number, phase: number) => { const mesh = new InstancedMesh(models.get(name)!, paint(motion), 1); mesh.setColorAt(0, new Color(1, 1, 1)); mesh.frustumCulled = false; life.add(mesh); this.swimmers.push({ mesh, size, centre: [centre[0], 2 + (centre[1] - 2) * narrow], r: [loop[0], loop[1] * (this.phone ? 0.36 : 1)], high: high + (this.phone ? (name === "turtle0" ? 6.2 : name === "shark0" ? 3.6 : 1.4) : 0), // on phones above the text
+      speed, phase }); };
+    animal("shark0", 1, 3.7, [-29, 2], [6, 15], 0.6, 0.085, 2.6); animal("shark0", 1, 3.3, [-24, -3], [8, 17], 3.6, 0.075, 0.6); animal("shark0", 1, 3.5, [-25, 6], [9, 15], -1.4, 0.08, 4.6); animal("shark0", 1, 3, [-12, 6], [12, 21], 5.4, 0.066, 1.7);
+    animal("manta0", 2, 4.8, [-18, 3], [10, 17], 4.8, 0.075, 1.4); animal("manta0", 2, 4.2, [-8, -6], [13, 20], 6.8, 0.066, 4.4); animal("turtle0", 3, 2.7, [-30, 1], [4.5, 9], -2.6, -0.06, 3.1); animal("turtle0", 3, 2.3, [-21, -7], [6, 8], 1.6, 0.055, 0.6);
     const shoal = (name: string, many: number, size: number, centre: [number, number], squash: number, spread: [number, number], high: [number, number], speed: number, bunch: number, tint: string) => {
-      const count = Math.round(many * (this.phone ? 0.75 : 1)), from = models.get(name)!, g = new InstancedBufferGeometry(), way = new Float32Array(count * 4), loop = new Float32Array(count * 4), colour = new Float32Array(count * 3), c = new Color(tint).convertLinearToSRGB();
+      const count = Math.round(many * (this.phone ? 0.5 : 1)), from = models.get(name)!, g = new InstancedBufferGeometry(), way = new Float32Array(count * 4), loop = new Float32Array(count * 4), colour = new Float32Array(count * 3), c = new Color(tint).convertLinearToSRGB();
       for (const key of ["position", "normal", "aCol", "uv"]) g.setAttribute(key, from.getAttribute(key)); g.setIndex(from.getIndex());
       for (let i = 0; i < count; i++) { const k = 0.85 + r() * 0.3; way.set([bunch ? (Math.floor(r() * 2) * 3.1) + (r() + r() - 1) * bunch : r() * 6.28, spread[0] + r() * spread[1], high[0] + r() * high[1], speed * (0.94 + r() * 0.12)], i * 4); loop.set([centre[0] + (r() - 0.5) * 1.5, 2 + (centre[1] - 2) * narrow + (r() - 0.5) * 1.5, squash * (this.phone ? 0.42 : 1), size * (0.8 + r() * 0.4)], i * 4); colour.set([c.r * k, c.g * k, c.b * k], i * 3); }
       g.setAttribute("aWay", new InstancedBufferAttribute(way, 4)); g.setAttribute("aLoop", new InstancedBufferAttribute(loop, 4)); g.setAttribute("instanceTint", new InstancedBufferAttribute(colour, 3)); g.instanceCount = count;
       const mesh = new Mesh(g, paint(1, { SHOAL: 1 })); mesh.position.copy(REEF); mesh.frustumCulled = false; life.add(mesh);
     };
     // Big shoals over the slope, a silver-blue stream of fusiliers above, and clouds of small orange fish over the coral heads
-    shoal("snapper0", 110, 0.46, [-19, -7], 1.3, [4.5, 3], [-2.4, 2.6], 0.085, 1.28, "#ffffff"); shoal("snapper0", 54, 0.4, [-24, 11], 1.2, [3, 2.6], [-4.4, 2], -0.08, 1.44, "#ffffff");
-    shoal("snapper1", 230, 0.32, [-8, 4], 1.7, [10, 4.5], [3.4, 2.6], -0.115, 1.2, "#5fb4f0"); shoal("snapper1", 150, 0.28, [-18, -4], 1.5, [9, 4], [1.2, 3], 0.12, 0.96, "#8ec9ef");
-    shoal("surgeon0", 44, 0.38, [-20, 8], 1.2, [4, 4], [-3.4, 3], -0.075, 1.76, "#d8dcf0"); shoal("surgeon0", 30, 0.34, [-15, -13], 1.2, [3, 4], [-1.6, 2.4], 0.07, 1.92, "#b9d6f5");
+    shoal("snapper0", 74, 0.46, [-19, -7], 1.3, [4.5, 3], [-2.4, 2.6], 0.085, 1.28, "#ffffff"); shoal("snapper0", 34, 0.4, [-24, 11], 1.2, [3, 2.6], [-4.4, 2], -0.08, 1.44, "#ffffff");
+    shoal("snapper1", 130, 0.32, [-8, 4], 1.7, [10, 4.5], [3.4, 2.6], -0.115, 1.2, "#5fb4f0"); shoal("snapper1", 74, 0.28, [-18, -4], 1.5, [9, 4], [1.2, 3], 0.12, 0.96, "#8ec9ef");
+    shoal("surgeon0", 32, 0.38, [-20, 8], 1.2, [4, 4], [-3.4, 3], -0.075, 1.76, "#d8dcf0"); shoal("surgeon0", 30, 0.34, [-15, -13], 1.2, [3, 4], [-1.6, 2.4], 0.07, 1.92, "#b9d6f5");
     shoal("butterfly0", 18, 0.26, [-26, 1], 1.5, [4, 6], [-4.8, 2.4], 0.05, 0, "#ffffff"); shoal("butterfly0", 14, 0.25, [-14, 4], 1.4, [4, 6], [-1, 2], -0.05, 0, "#ffffff");
     if (this.phone) { // the open water a phone looks into, above the slope
-      shoal("snapper1", 190, 0.4, [-19, 2], 1, [3, 6], [3.6, 5], -0.11, 0, "#5fb4f0"); shoal("snapper0", 90, 0.5, [-24, 2], 1, [2.5, 5], [1.4, 4], 0.09, 0, "#ffffff"); shoal("surgeon0", 34, 0.42, [-27, 2], 1, [2, 4], [0, 3.6], -0.08, 0, "#d8dcf0"); shoal("butterfly0", 14, 0.32, [-29, 2], 1, [2, 4], [-1, 3], 0.06, 0, "#ffffff");
+      shoal("snapper1", 76, 0.4, [-19, 2], 1, [3, 6], [3.6, 5], -0.11, 0, "#5fb4f0"); shoal("snapper0", 46, 0.5, [-24, 2], 1, [2.5, 5], [1.4, 4], 0.09, 0, "#ffffff"); shoal("surgeon0", 18, 0.42, [-27, 2], 1, [2, 4], [0, 3.6], -0.08, 0, "#d8dcf0"); shoal("butterfly0", 14, 0.32, [-29, 2], 1, [2, 4], [-1, 3], 0.06, 0, "#ffffff");
     }
-    for (const [x, z, h] of [[-27, -5, -4.4], [-21, 3, -2.8], [-24, 15, -4], [-13, -8, 0.2], [-11, 9, 0.8]]) shoal("snapper1", 52, 0.13, [x, z], 1.1, [0.5, 2.3], [h, 1.7], 0.16, 0, "#ff9a4a");
+    for (const [x, z, h] of [[-27, -5, -4.4], [-21, 3, -2.8], [-24, 15, -4], [-13, -8, 0.2], [-11, 9, 0.8]]) shoal("snapper1", 22, 0.13, [x, z], 1.1, [0.5, 2.3], [h, 1.7], 0.16, 0, "#ff9a4a");
     for (const s of this.swimmers) sea.swim(s, 0, REEF);
     // Get it onto the graphics chip now, out of sight, so arriving at the reef causes no hitch
     const seen = this.under.visible; this.under.visible = true; this.under.add(life); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.under.visible = seen;
@@ -324,7 +326,7 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
   private pose(stop: number, stay: number) {
     const s: Spot = SPOTS[this.stops[stop]], narrow = this.width / this.height < 0.8;
     const dive = narrow && s.look[1] < -5; // on phones the dive looks a little higher, so there is open water for the big animals
-    return { look: dive ? [s.look[0], s.look[1] + 5, s.look[2]] : s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 12 : 16), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1), dusk: s.dusk ?? 0 };
+    return { look: dive ? [s.look[0], s.look[1] + 5, s.look[2]] : s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 10 : 18) + (this.rest.get(stop) ?? 0), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1) * (1.06 - 0.1 * stay), dusk: s.dusk ?? 0 };
   }
 
   /** Flies straight from wherever the camera is to stop `to`, instead of along the story. Call it, then render the new place. */
@@ -335,19 +337,24 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     const swing = ((((b.turn - a.turn) % 360) + 540) % 360) - 180, travel = Math.hypot(a.look[0] - b.look[0], a.look[2] - b.look[2]), lift = Math.sin(Math.PI * e);
     // Rise first, then cross, then come down: moving sideways while still close to the ground feels like being pulled away
     const across = calm01(e) * 0.35 + clamp(e * 1.04 - 0.02) * 0.65, rising = a.look[1] < b.look[1], height = calm01(rising ? e / 0.42 : (e - 0.58) / 0.42);
-    return { look: [mix(a.look[0], b.look[0], across), mix(a.look[1], b.look[1], height), mix(a.look[2], b.look[2], across)], turn: a.turn + swing * across, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(18, travel / 45), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * lift * travel * 0.5, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
+    return { look: [mix(a.look[0], b.look[0], across), mix(a.look[1], b.look[1], height), mix(a.look[2], b.look[2], across)], turn: a.turn + swing * across, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(11, travel / 70), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * lift * travel * 0.4, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
   }
 
   /** `seconds` is real time for clicked flights; `time` moves the water and animals; `pointer` is -0.5 to 0.5 across the screen. */
   render({ from, t, stay }: Place, time: number, seconds = time, pointer = { x: 0, y: 0 }) {
     const to = Math.min(from + 1, this.stops.length - 1), u = this.shared, done = this.trip ? clamp((seconds - this.trip.start) / this.trip.long) : 1;
+    // Resting at a place, the camera goes on circling slowly and eases to a halt. What it has turned stays with that place and
+    // flows into the next flight; unwinding it would make the camera swing back
+    const last = this.time ?? time; this.time = time;
+    for (const stop of this.rest.keys()) if (stop !== from && stop !== to) this.rest.delete(stop);
+    if (t === 0 && !this.trip) { const r = this.rest.get(from) ?? 0; this.rest.set(from, r + (7 - r) * (1 - Math.exp(-clamp(time - last, 0, 0.1) / 9))); }
     let view = this.between(this.pose(from, stay), this.pose(to, 0), smooth(t));
     if (this.trip && done < 1) view = this.between(this.trip.from, view, glide(done));
     else this.trip = null;
     this.now = view;
     const { far } = view, look = new Vector3(...view.look);
     this.drift.x += (pointer.x - this.drift.x) * 0.06; this.drift.y += (pointer.y - this.drift.y) * 0.06;
-    const turn = (view.turn + this.drift.x * 7) * RAD, tilt = clamp(view.tilt + this.drift.y * 4, 1, 85) * RAD;
+    const turn = (view.turn + this.drift.x * 2) * RAD, tilt = clamp(view.tilt + this.drift.y * 1.2, 1, 85) * RAD;
     const position = new Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(far).add(look);
     const under = position.y < 0.15;
     if (!under && position.y < 1.2) position.y = 1.2;

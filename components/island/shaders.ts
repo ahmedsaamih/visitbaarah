@@ -313,7 +313,7 @@ void main() {
     if (uMotion == 2.) { // manta: black back with pale shoulders, white belly with dark edges
       float w = abs(vL.x), back = smoothstep(-.15, .25, vLn.y), pale = smoothstep(.055, .0, abs(vL.z - .24 + w * .75)) * smoothstep(.05, .1, w) * smoothstep(.3, .2, w);
       c = mix(mix(vec3(.86,.88,.88), vec3(.30,.33,.36), smoothstep(.24, .42, w)) * (1. - .75 * step(.74, cloud(vL.xz * 38.)) * smoothstep(.2, .05, w)), mix(vec3(.075,.085,.10), vec3(.62,.66,.68), pale * .85), back);
-    } else c = mix(c, c * mix(vec3(1.2), vec3(.82), smoothstep(-.3, .6, vLn.y)), .5); // paler below
+    } else c = mix(c, c * mix(vec3(1.2), vec3(.82), smoothstep(-.3, .6, vLn.y)), .5) * (.88 + .24 * mix(cloud(vL.zy * 34.), cloud(vL.zx * 90.), .4)); // paler below, with a little skin
   }
   float top = n.y * .5 + .5, sun = max(dot(n, normalize(vec3(-.35, .9, .2))), 0.);
   vec3 lit = c * shade * (vec3(.42,.52,.54) * (.5 + .75 * top) + vec3(1.05,1.02,.90) * sun);
