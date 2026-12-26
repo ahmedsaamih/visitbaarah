@@ -183,7 +183,6 @@ export class World {
     if (sport) for (const i of [1, 3]) { const t = 0.412 + i * 0.105; moor(sport, 187 + 26.5 * t - 8.6, -128 - 96 * t - 2.6, 74, 1.1); }
     const { deck, shade } = make.jetties(); this.island.add(new Mesh(deck, paint));
     for (let i = 0; i < shade.length; i += 2) { const [x, z, long, wide] = shade[i], under = new Mesh(new PlaneGeometry(long + 3, wide * 1.25 + 1.4).rotateX(-Math.PI / 2), dark); under.position.set(x - 0.8, 0.12, z + 0.6); under.rotation.y = shade[i + 1][0]; this.island.add(under); }
-    put(make.sailingShip(), 128, -330, 150, 1.25, 0.1);
     const aged = this.material(glsl.SOLID_VS, glsl.SOLID_FS, { side: DoubleSide, defines: { AGED: 1 } });
     for (const [shape, x, y, z, turn] of [[make.shipyard(), 279.5, 1.35, -294, 82], [make.oldMosque(), 469.4, 0, 66.9, -1.9312 / RAD]] as const) { const mesh = new Mesh(shape, aged); mesh.position.set(x, y, z); mesh.rotation.y = turn * RAD; this.island.add(mesh); }
     this.boat = moor(fast, ...ROUTE[0], 0, 1.3);

@@ -142,6 +142,7 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .stop-card { transition: opacity .5s; }
   .stop-card :is(h1, h2):focus { outline: 0; }
   main.flying .stop-card { opacity: 0; transition-duration: 0s; }
+  main.cut .stop-card, main.cut .flight canvas, main.cut .pins { opacity: 0 !important; transition: opacity .28s; }
   .stop { min-height: 100svh; margin-bottom: calc(100svh * var(--fly, 1)); padding: 52svh 12px 0; pointer-events: none; }
   .stop:last-child { margin-bottom: 0; padding-bottom: 48px; }
   .stop-anchor { position: absolute; top: 0; }

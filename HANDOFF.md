@@ -28,7 +28,7 @@
 | `components/island/Flight.tsx` | Ties the page's scroll to the camera; clicked flights, place names, arrows, small map |
 | `components/island/world.ts` | The 3D scene: ground, trees, houses, boats, both Eids, quality levels, camera path |
 | `components/island/shaders.ts` | The look: water, waves, wind, light, underwater |
-| `components/island/shapes.ts`, `trees.ts`, `people.ts`, `reef.ts` | Hand-built shapes: jetties, mosque, old sailing ship; trees; people and Maali; the reef dive |
+| `components/island/shapes.ts`, `trees.ts`, `people.ts`, `reef.ts` | Hand-built shapes: jetties, mosque, Kalhuohfummi's hull; trees; people and Maali; the reef dive |
 | `components/island/boats.ts` | Fishing dhoni, passenger dhoni, speedboat (built after photos), loader for the sport fishing boat |
 | `app/page.tsx`, `components/island/Stop.tsx` | The stops' text and order |
 | `public/island/` | Files the scene loads. Made by the scripts below, do not edit by hand |
@@ -54,7 +54,10 @@
 - **Only two Eids exist.** Each has its own stop. Culture entries from the admin that mention Eid are filtered out of "Island events" (north beach stop), or they look like a third Eid; the live admin has one, "Eid Celebrations".
 - **Eid names:** Eid al-Adha and Eid al-Fitr are the primary names (owner's wish). The local names Bodu Eid and Kuda Eid are not on the page: the owner said Bodu Eid is al-Fitr, but Wikipedia's Maldives holiday list, Maldives Insider and others say Bodu Eid is al-Adha and Kuda Eid is al-Fitr. Ask before adding them.
 - **Koadi Kendun is an event.** The owner: name it, never explain it as a decorated pole; Maldivians know it. Eid customs differ by island and atoll, so reports from other atolls prove nothing about Baarah. The heading says only "Eid"; name a specific Eid only if the owner does.
-- **Boats (owner's wish):** few, blue with a soft, slightly grey white. Six: two speedboats (one arrives with the visitor), two sport fishing boats, a fishing dhoni and a passenger dhoni; plus the old sailing ship. A more detailed navy sport boat (sketchfab d0a524da…) needs a Sketchfab login to download; the owner may send it.
+- **Boats (owner's wish):** few, blue with a soft, slightly grey white. Six: two speedboats (one arrives with the visitor), two sport fishing boats, a fishing dhoni and a passenger dhoni. The old sailing ship was removed (too big); Kalhuohfummi's half-built hull on the beach stays. A more detailed navy sport boat (sketchfab d0a524da…) needs a Sketchfab login to download; the owner may send it.
+- **Auto scroll (owner's wish):** starts 3 s after the island is up, about 90 s to the end, lets go at any scroll, touch or key and goes on from there 4 s later. It waits for the menu, keyboard focus, selected text, the pause button and clicked flights; off for reduced motion and without 3D. Reading time follows the number of words, flying time the distance (`readTime`, `flyTime` in Flight.tsx). It ends with the last text box in full view, not at the footer.
+- **Back to top** (last stop and homepage footer) cuts to the opening view behind a short fade: no scrolling back, no reverse flight.
+- **Flying is about 78% of the page's scroll length** (measured 26 Dec), so one steady speed would mostly show travel. The longest flights are mangroves > wetland > reef > Eid beach.
 - **Check sources** for anything about religion, customs or history before writing it.
 - Maali faces are plain on purpose, so they don't look like caricatures.
 
@@ -66,12 +69,14 @@
 - `bash eng.sh eng.mjs webkit 390x844 w reef mosque` photographs stops of the real page (`webkit` or `chromium`).
 - `bash eng.sh engm.mjs …` is the same with animations on. `bash cap.sh speed.mjs` compares how fast the camera leaves the reef with an older build (`b-old.js`).
 - Text from the database is cached for an hour: after changing test data, delete `.next/cache/fetch-cache` and serve again.
+- `bash eng.sh auto.mjs webkit 390x844` tests auto scroll and "Back to top" and times every stop and flight (use `T=290` in front).
 - `bash eng.sh live.mjs webkit` looks at the published site without changing anything.
 - `bash eng.sh flow.mjs webkit` checks links, scrolling, headings and the page without 3D. Update its stop numbers when stops change.
 - **Before every push, build a clean copy in another folder** (`git clone . /tmp/clean`, link `node_modules`, `npx next build`). The first publish of the island failed because a test tool pointed at a path that exists only on this PC.
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
 ### Progress (newest first)
+- 26 Dec: auto scroll, "Back to top", sailing ship removed, still pictures redrawn. Not published yet.
 - 26 Dec: new boats, fewer of them; Koadi Kendun text; one more sentence for Kamanaa Magu. Not published yet.
 - 26 Dec: published to production. Extra "Bodu Eid" entry removed.
 - 26 Dec: one-way camera tried and reverted at the owner's request; reef keeps fewer small fish, bigger sharks and turtles.

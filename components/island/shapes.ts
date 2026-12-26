@@ -102,17 +102,6 @@ function hull(s: Shape, long: number, wide: number, high: number, rise: number, 
   for (let i = 1; i < n; i++) s.quad([-Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], [-Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], deck);
   s.quad(rings[0][0], rings[0][5], rings[0][3], rings[0][2], outer);
 }
-/** The sixteenth-century sailing boat of the Thakurufaanu story. */
-export function sailingShip() {
-  const s = new Shape(), wood: V = [0.42, 0.27, 0.16], dark: V = [0.31, 0.19, 0.11], cloth: V = [0.96, 0.92, 0.82], rope: V = [0.62, 0.53, 0.4];
-  hull(s, 23, 3.1, 2.1, 4.2, wood, dark, [0.6, 0.45, 0.29]);
-  s.tube([0, 1, 1], [0, 17, 1.6], 0.24, 0.13, dark, 6).tube([0, 5.2, 9.8], [0, 19.5, -5.6], 0.12, 0.09, dark, 5);
-  const n = 7, at = (u: number, v: number): V => { const top: V = [0, 5.4 + 14 * u, 9.6 - 15 * u], foot: V = [0, 3.4 + u * 1.4, 9.2 - 17.5 * u], bulge = Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * 2.7; return [bulge, top[1] * (1 - v) + foot[1] * v, top[2] * (1 - v) + foot[2] * v]; };
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const c: V = j % 3 === 2 ? [0.9, 0.84, 0.71] : cloth; s.quad(at(i / n, j / n), at((i + 1) / n, j / n), at((i + 1) / n, (j + 1) / n), at(i / n, (j + 1) / n), c); }
-  s.tube([0, 16.6, 1.6], [0, 5.6, 12.4], 0.035, 0.035, rope, 3).tube([0, 16.6, 1.6], [2.4, 2.4, -7], 0.035, 0.035, rope, 3).tube([0, 16.6, 1.6], [-2.4, 2.4, -7], 0.035, 0.035, rope, 3);
-  s.box(-1.9, 1.4, -10, 1.9, 3.2, -6.4, wood).tube([-1.4, 1.8, 6], [1.4, 1.8, 6], 0.18, 0.18, dark, 4);
-  return s.build();
-}
 /** Kalhuohfummi on the beach, half built: hull on timbers, bare ribs, no mast yet. An illustration, not a record. */
 export function shipyard() {
   const s = new Shape(), wood: V = [0.52, 0.36, 0.22], dark: V = [0.36, 0.24, 0.15], fresh: V = [0.70, 0.55, 0.36];

@@ -59,7 +59,7 @@ export default async function HomePage() {
   const stops: SpotId[] = ["sky", "harbour", "village", "kamanaa", "mosque", "ship", "mangroves", "wetland", "reef", "baiypen", "koadi", ...(beach ? ["beach" as const] : []), "leaving"];
 
   return (
-    <SiteShell askInFooter={false}>
+    <SiteShell askInFooter={false} toTop>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(destination).replace(/</g, "\\u003c") }} />
       <Flight stops={stops} />
 
@@ -192,6 +192,7 @@ export default async function HomePage() {
         <div className="btns">
           <Link href="/contact" className="btn">Send a message</Link>
           <Link href="/businesses" className="btn line">Find a place to stay</Link>
+          <a href="#sky" className="btn line" data-top>Back to top</a>
         </div>
         <p className="credit">Island model based on Copernicus Sentinel data (2023&ndash;2026) and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a>, with house outlines from <a href="https://sites.research.google/gr/open-buildings/" target="_blank" rel="noopener noreferrer">Google Open Buildings</a> (CC BY 4.0). Trees, boats and the look of each house are illustrations.</p>
         <details className="credit">

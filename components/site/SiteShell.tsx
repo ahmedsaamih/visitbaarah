@@ -4,7 +4,7 @@ import Header from "./Header";
 import { LINKS } from "./links";
 
 /** Header, main area and footer around every public page. */
-export default async function SiteShell({ children, askInFooter = true }: { children: React.ReactNode; askInFooter?: boolean }) {
+export default async function SiteShell({ children, askInFooter = true, toTop = false }: { children: React.ReactNode; askInFooter?: boolean; toTop?: boolean }) {
   const { social } = await getSiteSettings();
   return (
     <div className="site">
@@ -18,6 +18,7 @@ export default async function SiteShell({ children, askInFooter = true }: { chil
               <h2>{askInFooter ? "Planning a trip? Ask us anything." : "HA. Baarah, Maldives"}</h2>
               <div className="btns">
                 {askInFooter && <Link href="/contact" className="btn">Send a message</Link>}
+                {toTop && <a href="#sky" className="btn" data-top>Back to top</a>}
               </div>
             </div>
             <nav aria-label="Footer">
