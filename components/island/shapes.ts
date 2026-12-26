@@ -94,14 +94,6 @@ export function jetties() {
   s.box(140, top, -136.5, 141.4, 2.9, -135.4, [0.55, 0.42, 0.36]).box(128, top, -120, 129.6, 2.6, -118.6, [0.36, 0.44, 0.48]); // cargo
   return { deck: s.build(), shade };
 }
-/** Small open fibreglass boat, bow at +z. */
-export function skiff(trim: V) {
-  const s = new Shape();
-  hull(s, 7.4, 1.05, 0.85, 0.45, [0.93, 0.94, 0.94], trim, [0.78, 0.80, 0.79]);
-  s.box(-0.35, 0.3, -4, 0.35, 1.35, -3.6, [0.2, 0.22, 0.24]).box(-0.85, 0.6, -0.9, 0.85, 0.78, -0.5, [0.86, 0.87, 0.86]).box(-0.75, 0.6, 1, 0.75, 0.78, 1.35, [0.86, 0.87, 0.86]);
-  return s.build();
-}
-
 /** Hull along z, bow at +z. */
 function hull(s: Shape, long: number, wide: number, high: number, rise: number, outer: V, stripe: V, deck: V) {
   const rings: V[][] = [], n = 11;
@@ -109,19 +101,6 @@ function hull(s: Shape, long: number, wide: number, high: number, rise: number, 
   s.loft(rings, (_, i) => (i === 0 || i === 4 ? stripe : outer), false);
   for (let i = 1; i < n; i++) s.quad([-Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i - 1][0][0]) * 0.94, high * 0.7, rings[i - 1][0][2]], [Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], [-Math.abs(rings[i][0][0]) * 0.94, high * 0.7, rings[i][0][2]], deck);
   s.quad(rings[0][0], rings[0][5], rings[0][3], rings[0][2], outer);
-}
-export function dhoni(stripe: V) {
-  const s = new Shape();
-  hull(s, 17, 2.4, 1.5, 2.2, [0.95, 0.95, 0.92], stripe, [0.72, 0.58, 0.42]);
-  s.box(-1.7, 1, -6, 1.7, 3.1, -1.2, [0.93, 0.94, 0.92]).box(-1.75, 2, -5.6, 1.75, 2.6, -1.6, [0.2, 0.32, 0.38]).box(-2.1, 3.3, -6.6, 2.1, 3.45, 3.4, stripe);
-  for (const x of [-1.9, 1.9]) s.tube([x, 1.2, 3], [x, 3.3, 3], 0.06, 0.06, [0.9, 0.9, 0.9], 4);
-  return s.build();
-}
-export function speedboat() {
-  const s = new Shape();
-  hull(s, 12, 1.8, 1.25, 0.7, [0.97, 0.97, 0.97], [0.95, 0.6, 0.2], [0.88, 0.88, 0.86]);
-  s.box(-1.35, 0.9, -3.6, 1.35, 2.3, 1.4, [0.97, 0.97, 0.97]).box(-1.4, 1.5, -3.2, 1.4, 2.05, 1.45, [0.14, 0.24, 0.3]).box(-1.6, 2.4, -4, 1.6, 2.52, 1.8, [0.95, 0.6, 0.2]).box(-0.9, 0.3, -6.6, 0.9, 1.7, -6, [0.16, 0.18, 0.2]);
-  return s.build();
 }
 /** The sixteenth-century sailing boat of the Thakurufaanu story. */
 export function sailingShip() {

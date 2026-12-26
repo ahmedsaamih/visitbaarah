@@ -28,18 +28,20 @@
 | `components/island/Flight.tsx` | Ties the page's scroll to the camera; clicked flights, place names, arrows, small map |
 | `components/island/world.ts` | The 3D scene: ground, trees, houses, boats, both Eids, quality levels, camera path |
 | `components/island/shaders.ts` | The look: water, waves, wind, light, underwater |
-| `components/island/shapes.ts`, `trees.ts`, `people.ts`, `reef.ts` | Hand-built shapes: jetties, mosque, boats; trees; people and Maali; the reef dive |
+| `components/island/shapes.ts`, `trees.ts`, `people.ts`, `reef.ts` | Hand-built shapes: jetties, mosque, old sailing ship; trees; people and Maali; the reef dive |
+| `components/island/boats.ts` | Fishing dhoni, passenger dhoni, speedboat (built after photos), loader for the sport fishing boat |
 | `app/page.tsx`, `components/island/Stop.tsx` | The stops' text and order |
 | `public/island/` | Files the scene loads. Made by the scripts below, do not edit by hand |
 | `scripts/island/fetch.mjs`, `bake.mjs` | Download satellite, street and house data, then make the ground, trees and houses |
 | `scripts/island/reef/` | Sources, licences and slimming of the sea animals and corals |
+| `scripts/island/boat/` | Source, licence and slimming of the sport fishing boat (`boat.bin`) |
 | `scripts/island/check/` | Test tools (below) |
 
 ### Decisions and why
 - **Data:** ground from Copernicus Sentinel-2 (10 m pixels, so close-up detail is invented), streets and jetties from OpenStreetMap, 932 real house outlines from Google Open Buildings (CC BY 4.0). All credited on the page. Google Earth pictures are not allowed.
 - **House and village look** follows photos on maldivesvirtualtour.com, used only as reference.
 - **Stops, in order:** sky, harbour, village ("The people"), Kamanaa Magu, old mosque, Kalhuohfummi's building site, mangrove lagoons, wetland, reef, Dhigu Baiypen, Koadi, north beach (only when the admin has tours, food, photos or reviews), leaving.
-- **From the owner:** positions of Kamanaa Magu, the mosque and the ship site; Eid al-Adha has Dhigu Baiypen by the old jetty, Eid al-Fitr has Koadi and Bodu Beru by the new jetty, about 90% of residents join; no Bodu Mas on Baarah; no Rehendhi Khadeeja stop; Hanimaadhoo is 10 minutes by boat.
+- **From the owner:** positions of Kamanaa Magu, the mosque and the ship site; Eid al-Adha has Dhigu Baiypen by the old jetty, Koadi Kendun and Bodu Beru by the new jetty (the page says only "Eid", see below), about 90% of residents join; no Bodu Mas on Baarah; no Rehendhi Khadeeja stop; Hanimaadhoo is 10 minutes by boat.
 - **Trees** change from light to detailed once, at a fixed distance, by fading. Earlier versions flickered.
 - **Quality** is chosen in the first seconds and only ever goes down (`measure()` in world.ts). Switching back and forth caused stutter.
 - **The ground is a grid**, not one huge sheet: a single sheet was imprecise and swallowed feet and shadows.
@@ -51,6 +53,8 @@
 - **Reef on phones** has its own arrangement: a phone sees a strip about 9 m wide, so corals and shoals are gathered there and the view looks a little higher.
 - **Only two Eids exist.** Each has its own stop. Culture entries from the admin that mention Eid are filtered out of "Island events" (north beach stop), or they look like a third Eid; the live admin has one, "Eid Celebrations".
 - **Eid names:** Eid al-Adha and Eid al-Fitr are the primary names (owner's wish). The local names Bodu Eid and Kuda Eid are not on the page: the owner said Bodu Eid is al-Fitr, but Wikipedia's Maldives holiday list, Maldives Insider and others say Bodu Eid is al-Adha and Kuda Eid is al-Fitr. Ask before adding them.
+- **Koadi Kendun is an event.** The owner: name it, never explain it as a decorated pole; Maldivians know it. Eid customs differ by island and atoll, so reports from other atolls prove nothing about Baarah. The heading says only "Eid"; name a specific Eid only if the owner does.
+- **Boats (owner's wish):** few, blue with a soft, slightly grey white. Six: two speedboats (one arrives with the visitor), two sport fishing boats, a fishing dhoni and a passenger dhoni; plus the old sailing ship. A more detailed navy sport boat (sketchfab d0a524da…) needs a Sketchfab login to download; the owner may send it.
 - **Check sources** for anything about religion, customs or history before writing it.
 - Maali faces are plain on purpose, so they don't look like caricatures.
 
@@ -68,6 +72,7 @@
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
 ### Progress (newest first)
+- 26 Dec: new boats, fewer of them; Koadi Kendun text; one more sentence for Kamanaa Magu. Not published yet.
 - 26 Dec: published to production. Extra "Bodu Eid" entry removed.
 - 26 Dec: one-way camera tried and reverted at the owner's request; reef keeps fewer small fish, bigger sharks and turtles.
 - 26 Dec: reef filled with much more life, wider view, gentler flights; handoff started.
@@ -76,13 +81,11 @@
 - 25 Dec: first version of the island flight.
 
 ### Open points
-- **Waiting for the owner: which Eid has Koadi?** The page puts Koadi, Maali and Bodu Beru at Eid al-Fitr, as the owner confirmed on 26 Dec. But Visit Maldives and Maldives Insider link Koadi and Maali to the Bodu Mas celebration, which Maldives Insider places at Eid al-Adha. If they belong to al-Adha, change the headings of the `baiypen` and `koadi` stops in `app/page.tsx`.
 - Reef: check smoothness on the owner's phone (about 0.7 million triangles there); loading can be optimised later.
 - Laptop Chrome is still a bit rough; the owner's laptop draws on its Intel chip, not the RTX 3060. Accepted for now, optimise later.
-- Boats are the most cartoonish part: find a realistic dhoni and speedboat, or rebuild from photos. Show the options first.
-- Kamanaa Magu's text is thin: ask the owner why it matters.
+- Kamanaa Magu: the owner knows it is significant, but not why. Nothing published was found. Don't invent a reason.
 - The mosque's date differs between sources (1690s or about 1500), and which side its minaret stands on is a guess.
-- The reef text mentions eagle rays, but there is none in the scene.
+- The reef text mentions eagle rays, but there is none in the scene. The owner said to keep the text (26 Dec).
 - Not tested: a real phone or laptop by me; the owner reports iPhone Safari is smooth.
 
 ---

@@ -3,6 +3,7 @@ import {
   Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector2, Vector3, WebGLRenderer, InstancedBufferGeometry,
   type Texture,
 } from "three";
+import * as fleet from "./boats";
 import * as glsl from "./shaders";
 import * as folk from "./people";
 import * as sea from "./reef";
@@ -58,11 +59,11 @@ export class World {
 
   async load(base = "/island") {
     const loader = new TextureLoader(), memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8, large = this.renderer.capabilities.maxTextureSize >= (this.phone ? 8192 : 4096) && memory >= 4;
-    const [ground, shore, bin] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); })]);
+    const [ground, shore, bin, sport] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); }), fleet.sportBoat(base).catch(() => null)]);
     ground.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
     this.shared.uRipple.value = ripples(); this.shared.uNoise.value = grain();
-    this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(); this.addEid(); this.addRings(); this.addReef();
+    this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
     // Prepare everything once, hidden parts included, so nothing has to be set up in the middle of a scroll
     this.camera.position.set(700, 150, 500); this.camera.lookAt(300, 0, 0); this.camera.updateMatrixWorld();
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -172,20 +173,20 @@ export class World {
     lamps.renderOrder = 6; lamps.userData.night = true; this.island.add(lamps);
   }
 
-  private addBoats() {
+  private addBoats(sport: BufferGeometry | null) {
     const paint = this.solid(), put = (g: BufferGeometry, x: number, z: number, turn: number, size: number, y = 0) => { const mesh = new Mesh(g, paint); mesh.position.set(x, y, z); mesh.rotation.order = "YXZ"; mesh.rotation.y = turn * RAD; mesh.scale.setScalar(size); this.island.add(mesh); g.computeBoundingBox(); this.afloat.push({ mesh, y, size, long: (g.boundingBox!.max.z - g.boundingBox!.min.z) * size }); return mesh; };
-    const blue = make.dhoni([0.16, 0.42, 0.62]), green = make.dhoni([0.12, 0.45, 0.34]), red = make.dhoni([0.74, 0.27, 0.2]);
-    put(blue, 139, -108, 14, 1.1); put(green, 92, -40, 200, 1.15); put(red, 118, -152, 70, 1.1); put(green, 40, 60, 140, 1.1); put(blue, 10, -210, 60, 1.05); put(red, 150, -262, 15, 1);
-    const white = make.skiff([0.86, 0.88, 0.88]), trim = make.skiff([0.3, 0.52, 0.62]);
-    for (let i = 0; i < 5; i++) { const t = 0.412 + i * 0.105; put(i % 3 ? white : trim, 187 + 26.5 * t - 8.6, -128 - 96 * t - 2.6, 74, 0.95); }
-    put(trim, 217, -196, 196, 0.95); put(white, 213, -168, 188, 0.9); put(white, 121, 17, 62, 0.9);
-    const { deck, shade } = make.jetties(); this.island.add(new Mesh(deck, paint));
     const dark = this.material("varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }", glsl.SHADE_FS, { transparent: true, depthWrite: false });
+    const hull = this.material(glsl.BOAT_VS, glsl.BOAT_FS, { side: DoubleSide }), moor = (...a: Parameters<typeof put>) => { const mesh = put(...a); mesh.material = hull; const { min, max } = mesh.geometry.boundingBox!, under = new Mesh(new PlaneGeometry((max.z - min.z) * 0.96, (max.x - min.x) * 1.35).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), dark); under.position.set(0, 0.1, (max.z + min.z) / 2); mesh.add(under); return mesh; };
+    // Few boats on purpose: a fishing dhoni and a speedboat at the new jetty, a passenger dhoni at the old one, two sport fishing boats at the pontoons
+    moor(fleet.fishingDhoni(), 139.2, -159, 165, 1); moor(fleet.dhoni(), 122.9, 6.7, -118, 1);
+    const fast = fleet.speedboat(); moor(fast, 131.6, -104, 14, 1.15);
+    if (sport) for (const i of [1, 3]) { const t = 0.412 + i * 0.105; moor(sport, 187 + 26.5 * t - 8.6, -128 - 96 * t - 2.6, 74, 1.1); }
+    const { deck, shade } = make.jetties(); this.island.add(new Mesh(deck, paint));
     for (let i = 0; i < shade.length; i += 2) { const [x, z, long, wide] = shade[i], under = new Mesh(new PlaneGeometry(long + 3, wide * 1.25 + 1.4).rotateX(-Math.PI / 2), dark); under.position.set(x - 0.8, 0.12, z + 0.6); under.rotation.y = shade[i + 1][0]; this.island.add(under); }
     put(make.sailingShip(), 128, -330, 150, 1.25, 0.1);
     const aged = this.material(glsl.SOLID_VS, glsl.SOLID_FS, { side: DoubleSide, defines: { AGED: 1 } });
     for (const [shape, x, y, z, turn] of [[make.shipyard(), 279.5, 1.35, -294, 82], [make.oldMosque(), 469.4, 0, 66.9, -1.9312 / RAD]] as const) { const mesh = new Mesh(shape, aged); mesh.position.set(x, y, z); mesh.rotation.y = turn * RAD; this.island.add(mesh); }
-    this.boat = put(make.speedboat(), ...ROUTE[0], 0, 1.7);
+    this.boat = moor(fast, ...ROUTE[0], 0, 1.3);
     this.wake = new Mesh(new PlaneGeometry(26, 120).rotateX(-Math.PI / 2).translate(0, 0.15, -62), this.material("varying vec2 vU; void main() { vU = vec2(uv.x, uv.y); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }", glsl.WAKE_FS, { transparent: true, depthWrite: false, side: DoubleSide }));
     this.island.add(this.wake);
   }

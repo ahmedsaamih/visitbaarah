@@ -104,7 +104,7 @@ export default async function HomePage() {
 
       <Stop at="kamanaa" stops={stops}>
         <h2>Kamanaa Magu</h2>
-        <p>This road is part of Baarah&apos;s heritage. It runs straight across the island, from the village to the beach on the ocean side.</p>
+        <p>This road is part of Baarah&apos;s heritage. It runs straight across the island, from the village to the beach on the ocean side. Islanders hold it as a place of significance.</p>
       </Stop>
 
       <Stop at="mosque" stops={stops}>
@@ -142,8 +142,8 @@ export default async function HomePage() {
       </Stop>
 
       <Stop at="koadi" stops={stops}>
-        <h2>Eid al-Fitr: Koadi and Bodu Beru</h2>
-        <p>On the beach by the new jetty, people become Maali, dressed in palm leaves, masks and charcoal, and dance to the bodu beru drums. About nine in ten islanders take part.</p>
+        <h2>Eid: Koadi Kendun and Bodu Beru</h2>
+        <p>Koadi Kendun brings the island together on the beach by the new jetty, with Maali and bodu beru drums. About nine in ten islanders take part.</p>
         <p>Visitors are guests, not an audience.</p>
         {activities.length > 0 && <><h3>What&apos;s on</h3><Items items={activities} detail={(i) => ({ kind: activities[i].duration, price: priceText(activities[i].price, activities[i].priceUnit) })} /></>}
       </Stop>
@@ -195,7 +195,7 @@ export default async function HomePage() {
         </div>
         <p className="credit">Island model based on Copernicus Sentinel data (2023&ndash;2026) and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a>, with house outlines from <a href="https://sites.research.google/gr/open-buildings/" target="_blank" rel="noopener noreferrer">Google Open Buildings</a> (CC BY 4.0). Trees, boats and the look of each house are illustrations.</p>
         <details className="credit">
-          <summary>Sea life credits</summary>
+          <summary>Sea life and boat credits</summary>
           <p>
             <a href="https://sketchfab.com/3d-models/none-7321bcd170d64cc9bf3a824ccb1383ac" target="_blank" rel="noopener noreferrer">Reef shark</a> by JuanyIgual,
             <a href="https://sketchfab.com/3d-models/none-7632eca548744f7f8cdc38f3c399f9c8" target="_blank" rel="noopener noreferrer">manta</a> by Dirk.z,
@@ -203,7 +203,8 @@ export default async function HomePage() {
             <a href="https://sketchfab.com/3d-models/none-fcd035d681c74e1ea597cefb5caec202" target="_blank" rel="noopener noreferrer">blacktail snapper</a> by ffish.asia,
             <a href="https://sketchfab.com/3d-models/none-f96d04dc6ccb4fe4861622ea24fae361" target="_blank" rel="noopener noreferrer">butterflyfish</a> by Dsanchez13,
             <a href="https://sketchfab.com/3d-models/none-5d3bbc2aa3174b5b8f6753989b122d82" target="_blank" rel="noopener noreferrer">surgeonfish</a> by mRiot,
-            <a href="https://sketchfab.com/3d-models/none-3bacf518167b46d78fef48ef9e0b7019" target="_blank" rel="noopener noreferrer">lobed coral</a> by thehydrous, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified for this page.
+            <a href="https://sketchfab.com/3d-models/none-3bacf518167b46d78fef48ef9e0b7019" target="_blank" rel="noopener noreferrer">lobed coral</a> by thehydrous,
+            <a href="https://sketchfab.com/3d-models/none-185e7c1dbf254b57b42b1979c45e4117" target="_blank" rel="noopener noreferrer">sport fishing boat</a> by BoatUS Foundation, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified or recoloured for this page.
             Other corals: scans by The Smithsonian Institution (CC0).
           </p>
         </details>

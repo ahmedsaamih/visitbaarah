@@ -1,0 +1,9 @@
+{
+  "model": "sport fishing boat",
+  "title": "2004 17' Scout - Center Console",
+  "author": "BoatUS Foundation",
+  "licence": "CC BY 4.0",
+  "source": "https://sketchfab.com/3d-models/none-185e7c1dbf254b57b42b1979c45e4117",
+  "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-028/185e7c1dbf254b57b42b1979c45e4117.glb",
+  "changes": "trailer removed, simplified, hull painted blue, white softened"
+}

@@ -261,6 +261,21 @@ void main() {
   gl_FragColor = vec4(atmos(c, vP), 1.);
 }`;
 
+/* Harbour boats: smooth hulls with a soft shine, darker near the water. */
+export const BOAT_VS = /* glsl */ `attribute vec3 aCol; varying vec3 vP, vC, vN; varying float vY; void main() { vC = aCol; vY = position.y; vN = mat3(modelMatrix) * normal; vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+export const BOAT_FS = /* glsl */ `
+${COMMON}
+varying vec3 vP, vC, vN; varying float vY;
+void main() {
+  vec3 v = normalize(cameraPosition - vP), g = cross(dFdx(vP), dFdy(vP)); if (dot(g, v) < 0.) g = -g;
+  vec3 n = normalize(vN); if (dot(n, g) < 0.) n = -n;
+  float rim = pow(1. - max(dot(n, v), 0.), 4.), shine = pow(max(dot(n, normalize(v + uSun)), 0.), 60.);
+  vec3 c = vC * light(n) * (.80 + .20 * smoothstep(0., 1.1, vY)); // the sea throws less light on the lowest planks
+  c += vec3(.05,.14,.15) * max(-n.y * .5 + .35, 0.) * (1. - uDusk) * .6; // green light from the lagoon
+  c = mix(c, mix(vec3(.50,.62,.68), vec3(.50,.38,.40), uDusk), rim * .28) + vec3(1.,.93,.8) * shine * .22 * (1. - .5 * uDusk);
+  gl_FragColor = vec4(atmos(c, vP), 1.);
+}`;
+
 /* Underwater: sea floor, corals and animals. uMotion: 0 stands still, 1 swims like a fish, 2 flaps like a manta, 3 rows like a turtle, 4 is the sea floor. */
 export const SEA_VS = /* glsl */ `${COMMON}
 uniform float uMotion; attribute vec4 aCol;
