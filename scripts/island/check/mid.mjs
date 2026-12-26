@@ -1,0 +1,8 @@
+// The moments in between: holds the reveal at given points. bash eng.sh mid.mjs webkit 390x844 ship 0:0.3 0:0.6 1:0.5 (text number : 0 to 1 appears, 1 to 2 leaves)
+import {createRequire} from 'module';const pw=createRequire('/w/')('playwright');const [,,engine,size,id,...marks]=process.argv,[width,height]=size.split('x').map(Number);
+const b=await pw[engine].launch(engine==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}:{}),p=await b.newPage({viewport:{width,height}});p.on('pageerror',e=>console.log('ERR',e.message));
+await p.goto('http://localhost:3111/');await p.waitForSelector('.flight.ready',{timeout:90000});await p.locator('.motion').click();await p.evaluate(id=>{const s=document.getElementById(id);scrollTo({top:s.getBoundingClientRect().top+scrollY,behavior:'instant'})},id);await p.waitForTimeout(6000);
+await p.evaluate(()=>{const r=island.reveal;r.real=r.update;r.update=()=>{}});
+for(const m of marks){const [k,v]=m.split(':').map(Number);await p.evaluate(([id,k,v])=>{const r=island.reveal,t=r.tales.find(t=>t.card.parentElement.id===id);t.layers.forEach((l,i)=>{l.v=i===0?(k===0?v:1):i===k?v:i===k-1?1+v:i<k?2:0;if(k===0&&t.kind!=='burn'&&i===1)l.v=v});
+ r.clean=false;const keep=t.layers.map(l=>l.v);const clampRate=r.real.toString();t.layers.forEach((l,i)=>Object.defineProperty(l,'v',{get:()=>keep[i],set(){},configurable:true}));r.real(t.stop*2+.5,0,3.7+v,false);t.layers.forEach((l,i)=>Object.defineProperty(l,'v',{value:keep[i],writable:true,configurable:true}))},[id,k,v]);await p.waitForTimeout(2500);await p.screenshot({path:`out/mid-${id}-${width}-${k}-${v}.png`})}
+await b.close();

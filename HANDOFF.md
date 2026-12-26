@@ -37,6 +37,13 @@
 | `scripts/island/boat/` | Source, licence and slimming of the sport fishing boat (`boat.bin`) |
 | `scripts/island/check/` | Test tools (below) |
 
+### In test on branch `text-reveal` (not on the live site)
+- **Why:** the owner found the white boxes rough while scrolling, "like a teleprompter" and out of tune with the island. Lesson taken from kprverse.com: text stands still, one thought at a time, and each place reveals it its own way.
+- **Test with three stops:** harbour (a wave leaves the words), Kalhuohfummi (burning paper in reverse), reef (words come into focus through moving light). The other stops still have boxes. If the owner likes it: Kamanaa Magu drawn along the road, mosque through opening lattice, mangroves out of still water, Dhigu Baiypen along the table, Koadi in time with the drums. If not: delete the branch.
+- **How:** `components/island/reveal.ts` draws a picture of the real page text on one small canvas (`.ink`); the text itself stays in the page for links, search and screen readers. `<Stop reveal="wave|burn|light" parts={n}>` with one `.beat` per part. The section's height is only reading time. Without WebGL or with reduced motion the text simply shows, without effects.
+- **Check:** `bash eng.sh tell.mjs webkit 390x844 ship 0.3` (settled), `bash eng.sh mid.mjs webkit 390x844 ship 0:0.5` (in between).
+- The live site was left as it is on purpose ("we are still building it"); its auto scroll is rough on the owner's iPhone. The pixel-carrying fix made that worse and is removed on this branch.
+
 ### Decisions and why
 - **Data:** ground from Copernicus Sentinel-2 (10 m pixels, so close-up detail is invented), streets and jetties from OpenStreetMap, 932 real house outlines from Google Open Buildings (CC BY 4.0). All credited on the page. Google Earth pictures are not allowed.
 - **House and village look** follows photos on maldivesvirtualtour.com, used only as reference.

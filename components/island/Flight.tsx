@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/admin/icons";
+import { Reveal } from "./reveal";
 import { SPOTS, type SpotId } from "./spots";
 import type { World } from "./world";
 
@@ -21,7 +22,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
  * and flies the camera to match, so going back up, jumping by link and reloading all land in the right place.
  */
 export default function Flight({ stops }: { stops: SpotId[] }) {
-  const canvas = useRef<HTMLCanvasElement>(null), pins = useRef<HTMLDivElement>(null), dot = useRef<HTMLSpanElement>(null), map = useRef<HTMLDivElement>(null), shade = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null), pins = useRef<HTMLDivElement>(null), dot = useRef<HTMLSpanElement>(null), map = useRef<HTMLDivElement>(null), shade = useRef<HTMLDivElement>(null), ink = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [still, setStill] = useState(false);
   const paused = useRef(false), go = useRef<(to: number) => void>(() => {});
@@ -29,7 +30,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
 
   useEffect(() => {
     const el = canvas.current!, box = el.parentElement!, calm = matchMedia("(prefers-reduced-motion: reduce)");
-    let world: World | null = null, frame = 0, gone = false, last = 0, clock = 12, at = -1, stop = -1, seen = -1, size = "", marks: { hold: number; leave: number; read: number; fly: number; top: number }[] = [], end = 0;
+    let world: World | null = null, reveal: Reveal | null = null, frame = 0, gone = false, last = 0, clock = 12, at = -1, stop = -1, seen = -1, size = "", marks: { hold: number; leave: number; read: number; fly: number; top: number }[] = [], end = 0;
     let wake = Infinity, auto = -1, trail = 0, speed = 0, beat = 1 / 60; // when auto scroll may go on; where it has got to (-1: off); where it was about a second ago
 
     // A stop is reached when its text comes up the screen and left when the text has mostly gone
@@ -38,6 +39,11 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       const vh = box.clientHeight, narrow = innerWidth < 900;
       marks = stops.map((id, i) => {
         const text = document.querySelector<HTMLElement>(`[data-stop="${id}"] .stop-card`)!, card = text.getBoundingClientRect(), top = card.top + scrollY, bottom = card.bottom + scrollY;
+        const section = text.parentElement!;
+        if (section.classList.contains("told")) { // text that stands still: the section's height is the time to read it
+          const from = section.getBoundingClientRect().top + scrollY, words = text.innerText.split(/\s+/).length, parts = section.querySelectorAll(".beat").length;
+          return { hold: from - vh * 0.25, leave: from + section.offsetHeight - vh * 0.15, read: words / 6.5 + parts * 0.7, fly: flyTime(Number(section.style.getPropertyValue("--fly")) || 1), top: 0 };
+        }
         return { hold: i === 0 ? 0 : top - vh * (narrow ? 0.62 : 0.6), leave: i === 0 ? vh * 0.12 : Math.max(top - vh * 0.2, bottom - vh * (narrow ? 0.5 : 0.62)), read: readTime(text.innerText.split(/\s+/).length), fly: flyTime(Number(text.parentElement!.style.getPropertyValue("--fly")) || 1), top: 0 };
       });
       for (let i = 1; i < marks.length; i++) marks[i].hold = Math.max(marks[i].hold, marks[i - 1].leave + 40);
@@ -49,6 +55,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       widths.clear();
       const next = `${box.clientWidth}x${vh}`;
       if (world && next !== size) { size = next; world.resize(box.clientWidth, vh, devicePixelRatio); }
+      reveal?.measure(stops);
     };
     /** Even numbers are arrivals: 2 to 3 is reading stop one, 3 to 4 is flying on to stop two. */
     const progress = () => {
@@ -57,19 +64,16 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       return 0;
     };
     /** Left alone, the page scrolls itself to the end. Any scroll, touch or key takes over at once; later it goes on from there. */
-    // Browsers scroll in whole pixels, which shakes at one or two pixels a frame. The texts carry the rest of the pixel themselves
-    const cards = [...document.querySelectorAll<HTMLElement>("[data-stop] .stop-card")]; let carried = false;
-    const carry = (rest: number) => { if (!rest && !carried) return; carried = rest > 0; for (const card of cards) { card.style.translate = carried ? `0 ${-rest.toFixed(3)}px` : ""; card.style.willChange = carried ? "translate" : ""; } };
     const drift = (now: number, real: number) => {
       const busy = now < wake || calm.matches || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
-        || document.querySelector(".burger[aria-expanded=true]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.type === "Range";
-      if (busy) { auto = -1; speed = 0; beat = 1 / 60; carry(0); return; }
+        || document.querySelector(".burger[aria-expanded=true], dialog[open]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.type === "Range";
+      if (busy) { auto = -1; speed = 0; beat = 1 / 60; return; }
       if (auto < 0) auto = trail = scrollY;
       beat += (real - beat) * 0.12; const dt = beat; // a slow frame is made up for over the next few, not in one jump
       let i = marks.length - 1; while (i > 0 && auto < marks[i].hold) i--;
       const m = marks[i], next = marks[i + 1], reading = auto <= m.leave || !next, goal = reading ? m.read : pace((auto - m.leave) / (next.hold - m.leave), m.read, next.read, m.top);
       speed += (goal - speed) * (1 - Math.exp(-dt * 6));
-      auto = Math.min(end, auto + speed * dt); trail = Math.max(trail + (auto - trail) * Math.min(1, dt), auto - 900); const whole = Math.floor(auto); scrollTo({ top: whole, behavior: "instant" }); carry(auto - whole);
+      auto = Math.min(end, auto + speed * dt); trail = Math.max(trail + (auto - trail) * Math.min(1, dt), auto - 900); scrollTo({ top: auto, behavior: "instant" });
     };
     const touched = () => { auto = -1; wake = world ? performance.now() + RESUME : Infinity; };
     // Finger, wheel, mouse and keys say when a person takes over. The page's own position can't: iPhones report it a moment late, so it is
@@ -109,11 +113,11 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       if (!world) return;
-      const previous = last, dt = Math.min(0.1, (now - last) / 1000); drift(now, Math.min(0.4, (now - last) / 1000)); // real time, so a slow device takes as long as a fast one
+      const previous = last, real = Math.min(0.3, (now - last) / 1000), dt = Math.min(0.1, (now - last) / 1000); drift(now, Math.min(0.4, (now - last) / 1000)); // real time, so a slow device takes as long as a fast one
       const goal = progress(), quiet = calm.matches || paused.current; last = now;
       const before = at;
       at = at < 0 ? goal : calm.matches ? Math.round(goal / 2 - 0.2) * 2 + 0.5 : Math.abs(goal - at) < 0.0004 ? goal : at + (goal - at) * (1 - Math.exp(-dt * 6));
-      if (quiet && at === before && !world.flying && scrollY === seen) return;
+      if (quiet && at === before && !world.flying && scrollY === seen && !reveal!.busy) return;
       seen = scrollY; // nothing moves, nothing to draw
       if (!quiet) clock += dt;
       const from = clamp(Math.floor(at / 2), 0, stops.length - 1), part = at - from * 2, t = from === stops.length - 1 ? 0 : clamp(part - 1);
@@ -121,6 +125,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       world.render({ from, t, stay: clamp(part) }, clock, now / 1000, quiet ? undefined : pointer);
       if (!world.flying) main.classList.remove("flying");
       place(from, t);
+      reveal!.update(calm.matches ? goal : at, real, now / 1000, world.flying);
     };
     // A click flies straight there while the page itself moves in one step. Scrolling keeps following the story.
     const main = document.getElementById("main")!, pointer = { x: 0, y: 0 };
@@ -147,7 +152,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     };
     const move = (e: PointerEvent) => { if (e.pointerType === "mouse") { pointer.x = e.clientX / innerWidth - 0.5; pointer.y = e.clientY / innerHeight - 0.5; } };
     const visible = () => { cancelAnimationFrame(frame); if (!document.hidden && world) { last = performance.now(); frame = requestAnimationFrame(draw); } };
-    const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(frame); setState("failed"); };
+    const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(frame); main.classList.remove("live", "drawn"); setState("failed"); };
 
     (async () => {
       try {
@@ -156,8 +161,9 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
         const made = new World(el, stops, innerWidth < 900 || matchMedia("(pointer: coarse)").matches);
         try { await made.load(); } catch (err) { made.dispose(); throw err; }
         if (gone) { made.dispose(); return; }
-        world = made; measure(); last = performance.now(); wake = last + START; frame = requestAnimationFrame(draw);
-        if (process.env.NEXT_PUBLIC_ISLAND_TEST) Object.assign(window, { island: { world: made, at: () => at, goal: progress } });
+        world = made; reveal = new Reveal(ink.current!, calm.matches); await document.fonts.ready; if (gone) return;
+        main.classList.add("live"); main.classList.toggle("drawn", reveal.drawn); measure(); last = performance.now(); wake = last + START; frame = requestAnimationFrame(draw);
+        if (process.env.NEXT_PUBLIC_ISLAND_TEST) Object.assign(window, { island: { world: made, reveal, at: () => at, goal: progress } });
         setState("ready");
         setTimeout(() => { if (!gone) void made.loadReef().then(() => { seen = -1; }).catch(() => {}); }, 1200); // the dive can wait until the island is up
       } catch { if (!gone) setState("failed"); } // the still picture and all the text stay
@@ -166,16 +172,18 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     watch.observe(box); watch.observe(document.getElementById("main")!);
     dim(); addEventListener("scroll", dim, { passive: true }); document.addEventListener("click", click, true); addEventListener("pointermove", move, { passive: true });
     const keys = (e: KeyboardEvent) => { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) touched(); }, signal = new AbortController(), on = { passive: true, signal: signal.signal };
+    // Tabbing to a link in a part that isn't showing yet goes to that part
+    main.addEventListener("focusin", (e) => { const part = (e.target as Element).closest<HTMLElement>(".live .told .beat"), section = part?.closest<HTMLElement>(".told"); if (!part || !section || part.classList.contains("now") || (e.target as Element).closest("dialog")) return; const parts = [...section.querySelectorAll(".beat")], m = marks[stops.indexOf(section.dataset.stop as SpotId)]; auto = -1; scrollTo({ top: m.hold + (m.leave - m.hold) * (parts.indexOf(part) + 0.6) / parts.length, behavior: "instant" }); }, on);
     addEventListener("scroll", scrolled, on); addEventListener("wheel", touched, on); addEventListener("keydown", keys, on);
     for (const name of ["touchstart", "touchmove"]) addEventListener(name, finger, on);
     addEventListener("mousedown", touched, on);
     for (const name of ["touchend", "touchcancel"]) addEventListener(name, touched, on);
     document.addEventListener("visibilitychange", visible); el.addEventListener("webglcontextlost", lost);
-    return () => { gone = true; signal.abort(); cancelAnimationFrame(frame); watch.disconnect(); main.classList.remove("flying"); removeEventListener("scroll", dim); document.removeEventListener("click", click, true); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", visible); el.removeEventListener("webglcontextlost", lost); world?.dispose(); };
+    return () => { gone = true; signal.abort(); cancelAnimationFrame(frame); watch.disconnect(); main.classList.remove("flying", "live", "drawn"); reveal?.dispose(); removeEventListener("scroll", dim); document.removeEventListener("click", click, true); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", visible); el.removeEventListener("webglcontextlost", lost); world?.dispose(); };
   }, [stops]);
 
   return (
-    <div className={`flight ${state}`}>
+    <><div className={`flight ${state}`}>
       <canvas ref={canvas} aria-hidden="true" />
       <div className="shade" ref={shade} />
       <div className="pins" ref={pins} aria-hidden="true">
@@ -190,5 +198,6 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
         </div>
       )}
     </div>
+    <canvas ref={ink} className="ink" aria-hidden="true" /></>
   );
 }

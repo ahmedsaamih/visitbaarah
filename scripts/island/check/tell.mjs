@@ -1,0 +1,6 @@
+// Photographs a told stop as its text appears: bash eng.sh tell.mjs webkit 390x844 ship 0.06 0.1 0.5 (parts of the reading time; below 0 is arriving, above 1 leaving)
+import {createRequire} from 'module';const pw=createRequire('/w/')('playwright');const [,,engine,size,id,...parts]=process.argv,[width,height]=size.split('x').map(Number);
+const b=await pw[engine].launch(engine==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}:{}),p=await b.newPage({viewport:{width,height}});p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>m.type()==='error'&&console.log(m.text().slice(0,600)));
+await p.goto('http://localhost:3111/');await p.waitForSelector('.flight.ready',{timeout:90000});await p.locator('.motion').click();
+for(const a of parts){await p.evaluate(([id,a])=>{const s=document.getElementById(id),vh=document.querySelector('.flight').clientHeight,top=s.getBoundingClientRect().top+scrollY-vh*.25,len=s.offsetHeight+vh*.1;scrollTo({top:a<0?top+a*vh*1.3:a>1?top+len+(a-1)*vh*1.3:top+a*len,behavior:'instant'})},[id,+a]);await p.waitForTimeout(+process.env.WAIT||12000);await p.screenshot({path:`out/tell-${id}-${width}-${a}.png`})}
+await b.close();
