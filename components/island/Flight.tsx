@@ -30,7 +30,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
   useEffect(() => {
     const el = canvas.current!, box = el.parentElement!, calm = matchMedia("(prefers-reduced-motion: reduce)");
     let world: World | null = null, frame = 0, gone = false, last = 0, clock = 12, at = -1, stop = -1, seen = -1, size = "", marks: { hold: number; leave: number; read: number; fly: number; top: number }[] = [], end = 0;
-    let wake = Infinity, auto = -1, trail = 0, speed = 0; // when auto scroll may go on; where it has got to (-1: off); where it was about a second ago
+    let wake = Infinity, auto = -1, trail = 0, speed = 0, beat = 1 / 60; // when auto scroll may go on; where it has got to (-1: off); where it was about a second ago
 
     // A stop is reached when its text comes up the screen and left when the text has mostly gone
     const widths = new Map<SpotId, number>(); // reading sizes from the page every frame is slow
@@ -57,15 +57,19 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       return 0;
     };
     /** Left alone, the page scrolls itself to the end. Any scroll, touch or key takes over at once; later it goes on from there. */
-    const drift = (now: number, dt: number) => {
+    // Browsers scroll in whole pixels, which shakes at one or two pixels a frame. The texts carry the rest of the pixel themselves
+    const cards = [...document.querySelectorAll<HTMLElement>("[data-stop] .stop-card")]; let carried = false;
+    const carry = (rest: number) => { if (!rest && !carried) return; carried = rest > 0; for (const card of cards) { card.style.translate = carried ? `0 ${-rest.toFixed(3)}px` : ""; card.style.willChange = carried ? "translate" : ""; } };
+    const drift = (now: number, real: number) => {
       const busy = now < wake || calm.matches || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
         || document.querySelector(".burger[aria-expanded=true]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.type === "Range";
-      if (busy) { auto = -1; speed = 0; return; }
+      if (busy) { auto = -1; speed = 0; beat = 1 / 60; carry(0); return; }
       if (auto < 0) auto = trail = scrollY;
+      beat += (real - beat) * 0.12; const dt = beat; // a slow frame is made up for over the next few, not in one jump
       let i = marks.length - 1; while (i > 0 && auto < marks[i].hold) i--;
       const m = marks[i], next = marks[i + 1], reading = auto <= m.leave || !next, goal = reading ? m.read : pace((auto - m.leave) / (next.hold - m.leave), m.read, next.read, m.top);
       speed += (goal - speed) * (1 - Math.exp(-dt * 6));
-      auto = Math.min(end, auto + speed * dt); trail = Math.max(trail + (auto - trail) * Math.min(1, dt), auto - 900); scrollTo({ top: auto, behavior: "instant" });
+      auto = Math.min(end, auto + speed * dt); trail = Math.max(trail + (auto - trail) * Math.min(1, dt), auto - 900); const whole = Math.floor(auto); scrollTo({ top: whole, behavior: "instant" }); carry(auto - whole);
     };
     const touched = () => { auto = -1; wake = world ? performance.now() + RESUME : Infinity; };
     // Finger, wheel, mouse and keys say when a person takes over. The page's own position can't: iPhones report it a moment late, so it is
