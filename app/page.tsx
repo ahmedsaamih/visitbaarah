@@ -53,7 +53,9 @@ export default async function HomePage() {
     geo: { "@type": "GeoCoordinates", latitude: 6.814, longitude: 73.212 },
     ...(settings.heroImage && { image: settings.heroImage }),
   };
-  const beach = tours.length > 0 || culturalEvents.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
+  // There are two Eids, and each has its own stop; an Eid entry from the admin must not appear as a third event
+  const events = culturalEvents.filter((e) => !/\beid\b/i.test(`${e.name} ${e.period ?? ""} ${e.category ?? ""}`));
+  const beach = tours.length > 0 || events.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
   const stops: SpotId[] = ["sky", "harbour", "village", "kamanaa", "mosque", "ship", "mangroves", "wetland", "reef", "baiypen", "koadi", ...(beach ? ["beach" as const] : []), "leaving"];
 
   return (
@@ -148,7 +150,7 @@ export default async function HomePage() {
 
       {beach && (
         <Stop at="beach" stops={stops} wide>
-          {culturalEvents.length > 0 && <div><h2>Island events</h2><Items items={culturalEvents} detail={(i) => ({ kind: culturalEvents[i].period || culturalEvents[i].category })} /></div>}
+          {events.length > 0 && <div><h2>Island events</h2><Items items={events} detail={(i) => ({ kind: events[i].period || events[i].category })} /></div>}
           {tours.length > 0 && <div><h2>Things to do</h2><Items items={tours} detail={(i) => ({ kind: tours[i].duration, price: priceText(tours[i].price, tours[i].priceUnit) })} /></div>}
           {menu.length > 0 && (
             <div>

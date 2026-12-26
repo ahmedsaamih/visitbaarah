@@ -49,7 +49,9 @@
 - **Camera angles:** a version where the camera only ever turned one way around the island (commit `b5a46ae`) was tried and rejected; the owner preferred the earlier angles (`d7b80de`), which are back. Don't change the viewing angles without asking.
 - **Reef balance (owner's wish):** fewer small fish, big close sharks, turtles more than half the size of the mantas.
 - **Reef on phones** has its own arrangement: a phone sees a strip about 9 m wide, so corals and shoals are gathered there and the view looks a little higher.
-- **Events from the admin** (Culture) show under "Island events" at the north beach stop, not in the Eid boxes: the owner asked for the Eid box to hold only its own text.
+- **Only two Eids exist.** Each has its own stop. Culture entries from the admin that mention Eid are filtered out of "Island events" (north beach stop), or they look like a third Eid; the live admin has one, "Eid Celebrations".
+- **Eid names:** Eid al-Adha and Eid al-Fitr are the primary names (owner's wish). The local names Bodu Eid and Kuda Eid are not on the page: the owner said Bodu Eid is al-Fitr, but Wikipedia's Maldives holiday list, Maldives Insider and others say Bodu Eid is al-Adha and Kuda Eid is al-Fitr. Ask before adding them.
+- **Check sources** for anything about religion, customs or history before writing it.
 - Maali faces are plain on purpose, so they don't look like caricatures.
 
 ### Checking changes
