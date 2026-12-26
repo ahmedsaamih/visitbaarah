@@ -195,10 +195,18 @@ void main() {
     vec3 v = normalize(vP - cameraPosition); float through = pow(max(dot(v, uSun), 0.), 3.) * .35;
     float tone = t.r / max(t.a, .4);
     c = (vK > .5 ? vC : mix(vC, vec3(dot(vC, vec3(.3,.6,.1))), .14)) * (.46 + .86 * tone);
+#ifdef REAL
+    c = mix(vec3(dot(t.rgb, vec3(.3,.6,.1))), t.rgb, .92) * vec3(1.18,1.13,.92) * (vC.g / .41); // the picture's own greens, a little different on every palm
+    tone = .8;
+#endif
     if (vK > 1.1) c = vec3(.38,.32,.21) * (.5 + .8 * tone); // dry fronds
     c *= light(n) * (vK > .5 ? 1.05 : .52 + .72 * vH);
     c += vC * vec3(1.,.9,.45) * (through * .8 + .10 * max(dot(n, uSun), 0.)) * tone * (1. - .75 * uDusk);
-  } else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .62 + .34 * vH : .38 + .40 * vH);
+  }
+#ifdef REAL
+  else if (vK < 2.5) c = (vK < 2.1 ? mix(vec3(.36,.42,.14), vec3(.52,.37,.17), step(.5, fract(vC.r * 41. + floor(vU.x * 3.) * .37))) : vec3(.42,.38,.20)) * light(n) * .95;
+#endif
+  else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .62 + .34 * vH : .38 + .40 * vH);
   else c = vec3(.45,.38,.30) * light(n) * (.92 + .08 * sin(vP.y * 9.)) * (.8 + .3 * vH) * 1.15;
   gl_FragColor = vec4(atmos(c, vP), cover * vFade);
 }`;

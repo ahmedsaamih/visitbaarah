@@ -1,6 +1,6 @@
 /* Leafy trees for the part of the island near the camera. Each crown is a cloud of leaf cards around a dark core,
    shaded as one rounded mass. Trees further away use the simple crowns in shapes.ts. */
-import { BufferAttribute, BufferGeometry, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, TextureLoader, Vector3 } from "three";
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -96,4 +96,14 @@ export function leafyPalm(fronds: number, far = false) {
     }
   }
   return b.done();
+}
+
+/** The coconut palm for close up: a real model (scripts/island/palm/source.json) with its crown where leafyPalm has it. aLeaf: 1 frond, 2 nut, 2.2 and 2.4 stalks, 3 trunk. */
+export async function realPalm(base: string) {
+  const [data, picture] = await Promise.all([fetch(`${base}/palm.bin`).then((r) => { if (!r.ok) throw new Error("palm"); return r.arrayBuffer(); }), new TextureLoader().loadAsync(`${base}/palm.webp`)]);
+  const [corners, tris] = new Uint32Array(data, 0, 2), g = new BufferGeometry(); let at = 8; const next = (bytes: number) => { const from = at; at += Math.ceil(bytes / 4) * 4; return from; };
+  const p = new Int16Array(data, next(corners * 8), corners * 4), n = new Int8Array(data, next(corners * 4), corners * 4), uv = new Float32Array(data, next(corners * 8), corners * 2), kind = new Uint8Array(data, next(corners), corners), index = new Uint16Array(data, next(tris * 6), tris * 3);
+  g.setAttribute("position", new BufferAttribute(Float32Array.from({ length: corners * 3 }, (_, i) => p[Math.floor(i / 3) * 4 + (i % 3)] / 2000), 3)); g.setAttribute("normal", new BufferAttribute(n, 4, true)); g.setAttribute("uv", new BufferAttribute(uv, 2)); g.setAttribute("aLeaf", new BufferAttribute(Float32Array.from(kind, (v) => v / 50), 1)); g.setIndex(new BufferAttribute(index, 1));
+  picture.flipY = false; picture.wrapS = picture.wrapT = RepeatWrapping; picture.minFilter = LinearMipmapLinearFilter; picture.anisotropy = 4;
+  return { shape: g, picture };
 }

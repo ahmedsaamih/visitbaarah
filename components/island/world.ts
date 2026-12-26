@@ -10,7 +10,7 @@ import * as glsl from "./shaders";
 import * as folk from "./people";
 import * as sea from "./reef";
 import * as make from "./shapes";
-import { KINDS, MANGROVE, PALM, leafPicture, leafyPalm, leafyTree } from "./trees";
+import { KINDS, MANGROVE, PALM, leafPicture, leafyPalm, leafyTree, realPalm } from "./trees";
 import { SPOTS, type Spot, type SpotId } from "./spots";
 
 const RAD = Math.PI / 180;
@@ -63,11 +63,11 @@ export class World {
 
   async load(base = "/island") {
     const loader = new TextureLoader(), memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8, large = this.renderer.capabilities.maxTextureSize >= (this.phone ? 8192 : 4096) && memory >= 4;
-    const [ground, shore, bin, sport] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); }), fleet.sportBoat(base).catch(() => null)]);
+    const [ground, shore, bin, sport, coconut] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); }), fleet.sportBoat(base).catch(() => null), realPalm(base).catch(() => null)]);
     ground.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
     this.shared.uRipple.value = ripples(); this.shared.uNoise.value = grain();
-    this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
+    this.addSea(ground, shore); this.addPlants(new DataView(bin), coconut); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
     // Prepare everything once, hidden parts included, so nothing has to be set up in the middle of a scroll
     this.camera.position.set(700, 150, 500); this.camera.lookAt(300, 0, 0); this.camera.updateMatrixWorld();
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -92,7 +92,7 @@ export class World {
     clouds.frustumCulled = false; clouds.renderOrder = 5; this.island.add(clouds);
   }
 
-  private addPlants(data: DataView) {
+  private addPlants(data: DataView, coconut: Awaited<ReturnType<typeof realPalm>> | null) {
     const houses = data.getUint32(0, true), all = data.getUint32(4, true), walls = data.getUint32(8, true), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), lamps: number[] = [];
     const homes = new InstancedMesh(make.house(), this.material(glsl.HOUSE_VS, glsl.HOUSE_FS, { side: DoubleSide }), houses);
     let o = 12;
@@ -126,7 +126,8 @@ export class World {
     }
     // The detailed trees: a fixed number, always handed to whichever trees are closest to the camera
     const room = this.phone ? 150 : 330;
-    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : leafyPalm(this.phone ? 18 : 24), full, k === PALM ? Math.round(room * 2) : k === MANGROVE ? Math.round(room * 0.6) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
+    const nearPalm = coconut && this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0, REAL: 1 }, uniforms: { uLeaf: { value: coconut.picture } } });
+    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : coconut?.shape ?? leafyPalm(this.phone ? 18 : 24), (k === PALM && nearPalm) || full, k === PALM ? Math.round(room * 2) : k === MANGROVE ? Math.round(room * 0.6) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
   }
 
   private kindOf(at: number) { const kind = this.groveData.getUint8(at + 4); return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }

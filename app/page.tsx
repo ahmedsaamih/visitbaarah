@@ -196,7 +196,7 @@ export default async function HomePage() {
         </div>
         <p className="credit">Island model based on Copernicus Sentinel data (2023&ndash;2026) and <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">&copy; OpenStreetMap contributors</a>, with house outlines from <a href="https://sites.research.google/gr/open-buildings/" target="_blank" rel="noopener noreferrer">Google Open Buildings</a> (CC BY 4.0). Trees, boats and the look of each house are illustrations.</p>
         <details className="credit">
-          <summary>Sea life, mangrove and boat credits</summary>
+          <summary>Sea life, tree and boat credits</summary>
           <p>
             <a href="https://sketchfab.com/3d-models/none-7321bcd170d64cc9bf3a824ccb1383ac" target="_blank" rel="noopener noreferrer">Reef shark</a> by JuanyIgual,
             <a href="https://sketchfab.com/3d-models/none-7632eca548744f7f8cdc38f3c399f9c8" target="_blank" rel="noopener noreferrer">manta</a> by Dirk.z,
@@ -206,7 +206,8 @@ export default async function HomePage() {
             <a href="https://sketchfab.com/3d-models/none-5d3bbc2aa3174b5b8f6753989b122d82" target="_blank" rel="noopener noreferrer">surgeonfish</a> by mRiot,
             <a href="https://sketchfab.com/3d-models/none-3bacf518167b46d78fef48ef9e0b7019" target="_blank" rel="noopener noreferrer">lobed coral</a> by thehydrous,
             <a href="https://sketchfab.com/3d-models/none-185e7c1dbf254b57b42b1979c45e4117" target="_blank" rel="noopener noreferrer">sport fishing boat</a> by BoatUS Foundation,
-            <a href="https://sketchfab.com/3d-models/red-mangrove-tree-e806105d83bc440499495e62bb010f7a" target="_blank" rel="noopener noreferrer">mangrove tree</a> by SAVIA_Colombia, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified or recoloured for this page.
+            <a href="https://sketchfab.com/3d-models/red-mangrove-tree-e806105d83bc440499495e62bb010f7a" target="_blank" rel="noopener noreferrer">mangrove tree</a> by SAVIA_Colombia,
+            <a href="https://sketchfab.com/3d-models/coconut-palm-26e787f2ff2e4c0fb004c3b0210805a3" target="_blank" rel="noopener noreferrer">coconut palm</a> by evolveduk, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified or recoloured for this page.
             Other corals: scans by The Smithsonian Institution (CC0).
           </p>
         </details>
