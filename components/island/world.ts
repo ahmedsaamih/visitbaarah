@@ -19,11 +19,11 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** A fixed number from 0 to 1 for every tree. Trees above the share being drawn are left out, in their light and their detailed version alike. */
 const rankOf = (at: number) => ((((at / 2) * 2654435761) >>> 0) % 100003) / 100003;
 const CELL = 60, cell = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
-/** Starts from rest, arrives slower than it left. */
-const smooth = (t: number) => { const s = 1 - (1 - t) ** 1.18, r = 0.26; return s < r ? (s * s) / (2 * r * (1 - r)) : s > 1 - r ? 1 - (1 - s) ** 2 / (2 * r * (1 - r)) : (s - r / 2) / (1 - r); }; // even speed in between
+/** Starts from rest and gathers speed over more than half the way, then slows down into the next place. The owner finds quick departures unpleasant. */
+const smooth = (t: number) => { const a = 0.58, b = 0.36, top = 1 / (1 - a / 2 - b / 2), rise = (x: number) => x * x * x * (1 - x / 2); return t < a ? top * a * rise(t / a) : t < 1 - b ? top * (a / 2 + t - a) : 1 - top * b * rise((1 - t) / b); };
 const calm01 = (v: number) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
-/** For clicked flights: quick away, long slow-down. */
-const glide = (t: number) => { const s = 1 - (1 - t) ** 1.5; return s < 0.5 ? 4 * s ** 3 : 1 - (2 - 2 * s) ** 3 / 2; };
+/** For clicked flights: gently away, long slow-down. */
+const glide = (t: number) => { const s = 1 - (1 - t) ** 1.2; return s < 0.5 ? 4 * s ** 3 : 1 - (2 - 2 * s) ** 3 / 2; };
 const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
 /** Where the camera is in the story: at stop `from`, or part of the way (`t`) to the next one. `stay` runs 0 to 1 while a stop is being read. */

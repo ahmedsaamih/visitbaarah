@@ -1,6 +1,6 @@
 # Read this first
 
-**`HANDOFF.md` is the record of this project.** Read its "START HERE" section before doing anything, and update it at the end of every round of work.
+**Read `HANDOFF.md` before doing anything**: one short page with the state, the to-do list and the owner's rules. Open `docs/ISLAND.md` or `docs/SITE.md` only for the part you are working on. Update the handoff at the end of every round of work.
 The Obsidian vault below exists only on the owner's Mac, not on the mini PC.
 
 ---

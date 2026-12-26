@@ -13,7 +13,7 @@ const pace = (u: number, out: number, into: number, top: number) => { const ramp
 /** The top speed with which a flight of `long` pixels takes `seconds`. */
 const topSpeed = (long: number, seconds: number, out: number, into: number) => { let top = long / seconds; for (let k = 0; k < 12; k++) { let time = 0; for (let i = 0; i < 40; i++) time += long / 40 / pace((i + 0.5) / 40, out, into, top); top *= time / seconds; } return Math.min(top, long); };
 /** However fast someone scrolls, the journey keeps its own pace: a stop takes at least 1 / PACE seconds, a flight 1 / SPEED, and an opening always plays and stays HOLD seconds. */
-const PACE = 1, SPEED = 1.3, HOLD = 1.1;
+const PACE = 1, SPEED = 0.42, HOLD = 1.1, PUSH = 0.7; // PUSH: how quickly it gathers speed
 const START = 3000, RESUME = 4000; // milliseconds without a touch before it starts, and before it goes on after someone scrolled
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -126,14 +126,17 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       opens = before !== `${hole.open} ${hole.fade} ${hole.night}`;
       main.classList.toggle("dusk", hole.fade > 0.4 && hole.open > 0.35);
     };
-    let still0 = 0, lastY = -1; // how long the page itself has been at rest
+    let still0 = 0, going = 0, lastY = -1; // how long the page itself has been at rest
     const follow = (at: number, goal: number, seconds: number) => {
       still0 = scrollY === lastY ? still0 + seconds : 0; lastY = scrollY;
       // Someone who went far, to the end or back to the start, flies straight there instead of sitting through everything in between
-      if (Math.abs(goal - at) > 9.5) { if (still0 < 0.4) return at; world!.flyTo(clamp(Math.floor(goal / 2 + 0.25), 0, stops.length - 1), performance.now() / 1000); main.classList.add("flying"); return goal; }
-      const step = (Math.floor(at) % 2 ? SPEED : PACE) * seconds; let next = at + clamp((goal - at) * (1 - Math.exp(-seconds * 6)), -step, step);
+      if (Math.abs(goal - at) > (goal < 0.3 || goal >= (stops.length - 1) * 2 ? 5 : 9.5)) { if (still0 < 0.4) return at; world!.flyTo(clamp(Math.floor(goal / 2 + 0.25), 0, stops.length - 1), performance.now() / 1000); main.classList.add("flying"); return goal; }
+      // a little quicker when far behind
+      const step = (Math.floor(at) % 2 ? SPEED * (1 + clamp((Math.abs(goal - at) - 2.5) / 4) * 0.6) : PACE) * seconds;
+      const want = clamp((goal - at) * (1 - Math.exp(-seconds * 6)), -step, step) / Math.max(seconds, 0.001);
+      going = Math.abs(want) < Math.abs(going) || want * going < 0 ? want : going + clamp(want - going, -PUSH * seconds, PUSH * seconds); let next = at + going * seconds; // slows down at once, speeds up gently
       const s = clamp(Math.floor(at / 2 + 0.03), 0, stops.length - 1), wait = s * 2 + 0.92;
-      if (told.has(stops[s]) && at <= wait && next > wait && (world!.openAt !== stops[s] || shown < HOLD)) next = Math.max(at, wait);
+      if (told.has(stops[s]) && at <= wait && next > wait && (world!.openAt !== stops[s] || shown < HOLD)) { next = Math.max(at, wait); going = 0; }
       return next;
     };
     const draw = (now: number) => {
