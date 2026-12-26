@@ -12,6 +12,8 @@ const flyTime = (fly: number) => 3 + (fly - 1) * 1.5;
 const pace = (u: number, out: number, into: number, top: number) => { const ramp = (v: number) => { const t = clamp(v / 0.24); return t * t * (3 - 2 * t); }; return u < 0.5 ? out + (top - out) * ramp(u) : into + (top - into) * ramp(1 - u); };
 /** The top speed with which a flight of `long` pixels takes `seconds`. */
 const topSpeed = (long: number, seconds: number, out: number, into: number) => { let top = long / seconds; for (let k = 0; k < 12; k++) { let time = 0; for (let i = 0; i < 40; i++) time += long / 40 / pace((i + 0.5) / 40, out, into, top); top *= time / seconds; } return Math.min(top, long); };
+/** However fast someone scrolls, the journey keeps its own pace: a stop takes at least 1 / PACE seconds, a flight 1 / SPEED, and an opening always plays and stays HOLD seconds. */
+const PACE = 1, SPEED = 1.3, HOLD = 1.1;
 const START = 3000, RESUME = 4000; // milliseconds without a touch before it starts, and before it goes on after someone scrolled
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -63,7 +65,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     };
     /** Left alone, the page scrolls itself to the end. Any scroll, touch or key takes over at once; later it goes on from there. */
     const drift = (now: number, real: number) => {
-      const busy = now < wake || calm.matches || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
+      const busy = now < wake || calm.matches || Math.abs(progress() - at) > 0.6 || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
         || document.querySelector(".burger[aria-expanded=true]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.type === "Range";
       if (busy) { auto = -1; speed = 0; beat = 1 / 60; return; }
       if (auto < 0) auto = trail = scrollY;
@@ -110,18 +112,29 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     };
     // Told stops: the text stands still inside an opening that grows from an object in the scene. It plays by itself on arrival and never closes:
     // flying on, the text and the mood fade back into daylight. The last view turns to night
-    const told = new Map([...document.querySelectorAll<HTMLElement>(".stop.told")].map((e) => [e.id as SpotId, e.querySelector<HTMLElement>(".stop-card")!])); let opens = false;
+    const told = new Map([...document.querySelectorAll<HTMLElement>(".stop.told")].map((e) => [e.id as SpotId, e.querySelector<HTMLElement>(".stop-card")!])); let opens = false, shown = 0; // shown: seconds the present opening has been fully open
     const open = (at: number, seconds: number) => {
       const w = world!, hole = w.opening, where = (id: SpotId) => at - stops.indexOf(id) * 2, here = w.flying ? undefined : [...told.keys()].find((id) => where(id) > -0.06 && where(id) < 1.05);
-      if (here && !w.openAt) { w.openAt = here; hole.fade = calm.matches ? 1 : 0.001; hole.open = where(here) > 0.8 || calm.matches ? 1 : 0; } // coming back from below, it is already open
+      if (here && !w.openAt) { shown = 0; w.openAt = here; hole.fade = calm.matches ? 1 : 0.001; hole.open = where(here) > 0.8 || calm.matches ? 1 : 0; } // coming back from below, it is already open
       const before = `${hole.open} ${hole.fade} ${hole.night}`;
       if (w.openAt) {
         const stay = w.openAt === here; if (stay) hole.open = Math.min(1, hole.open + seconds * 0.72);
         hole.fade = calm.matches ? Number(stay) : clamp(hole.fade + seconds * (stay ? (hole.open >= 1 ? 2 : 8) : -1.9)); if (hole.fade <= 0) { hole.open = 0; w.openAt = null; }
       }
       const dark = clamp((at - (stops.length - 1) * 2 + 0.8) / 0.65); hole.night = calm.matches ? Math.round(dark) : hole.night + clamp(dark - hole.night, -seconds * 1.4, seconds * 1.4);
+      if (hole.open >= 1) shown += seconds;
       opens = before !== `${hole.open} ${hole.fade} ${hole.night}`;
       main.classList.toggle("dusk", hole.fade > 0.4 && hole.open > 0.35);
+    };
+    let still0 = 0, lastY = -1; // how long the page itself has been at rest
+    const follow = (at: number, goal: number, seconds: number) => {
+      still0 = scrollY === lastY ? still0 + seconds : 0; lastY = scrollY;
+      // Someone who went far, to the end or back to the start, flies straight there instead of sitting through everything in between
+      if (Math.abs(goal - at) > 9.5) { if (still0 < 0.4) return at; world!.flyTo(clamp(Math.floor(goal / 2 + 0.25), 0, stops.length - 1), performance.now() / 1000); main.classList.add("flying"); return goal; }
+      const step = (Math.floor(at) % 2 ? SPEED : PACE) * seconds; let next = at + clamp((goal - at) * (1 - Math.exp(-seconds * 6)), -step, step);
+      const s = clamp(Math.floor(at / 2 + 0.03), 0, stops.length - 1), wait = s * 2 + 0.92;
+      if (told.has(stops[s]) && at <= wait && next > wait && (world!.openAt !== stops[s] || shown < HOLD)) next = Math.max(at, wait);
+      return next;
     };
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
@@ -129,8 +142,9 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       const previous = last, real = Math.min(0.3, (now - last) / 1000), dt = Math.min(0.1, (now - last) / 1000); drift(now, Math.min(0.4, (now - last) / 1000)); // real time, so a slow device takes as long as a fast one
       const goal = progress(), quiet = calm.matches || paused.current; last = now;
       const before = at;
-      at = at < 0 ? goal : calm.matches ? Math.round(goal / 2 - 0.2) * 2 + 0.5 : Math.abs(goal - at) < 0.0004 ? goal : at + (goal - at) * (1 - Math.exp(-dt * 6));
-      if (quiet && at === before && !world.flying && scrollY === seen && !opens) return;
+      at = at < 0 ? goal : calm.matches ? Math.round(goal / 2 - 0.2) * 2 + 0.5 : world.flying || Math.abs(goal - at) < 0.0004 ? goal : follow(at, goal, real);
+      main.classList.toggle("behind", !calm.matches && Math.abs(goal - at) > 0.6); // boxes of places the camera hasn't reached yet stay hidden
+      if (quiet && at === before && !world.flying && scrollY === seen && !opens && (calm.matches || Math.abs(goal - at) < 0.001)) return;
       seen = scrollY; // nothing moves, nothing to draw
       if (!quiet) clock += dt;
       const from = clamp(Math.floor(at / 2), 0, stops.length - 1), part = at - from * 2, t = from === stops.length - 1 ? 0 : clamp(part - 1);
@@ -190,7 +204,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     addEventListener("mousedown", touched, on);
     for (const name of ["touchend", "touchcancel"]) addEventListener(name, touched, on);
     document.addEventListener("visibilitychange", visible); el.addEventListener("webglcontextlost", lost);
-    return () => { gone = true; signal.abort(); cancelAnimationFrame(frame); watch.disconnect(); main.classList.remove("flying", "live", "dusk"); removeEventListener("scroll", dim); document.removeEventListener("click", click, true); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", visible); el.removeEventListener("webglcontextlost", lost); world?.dispose(); };
+    return () => { gone = true; signal.abort(); cancelAnimationFrame(frame); watch.disconnect(); main.classList.remove("flying", "live", "dusk", "behind"); removeEventListener("scroll", dim); document.removeEventListener("click", click, true); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", visible); el.removeEventListener("webglcontextlost", lost); world?.dispose(); };
   }, [stops]);
 
   return (

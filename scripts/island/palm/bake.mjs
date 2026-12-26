@@ -1,4 +1,4 @@
-// Turns the downloaded coconut palm (source.json) into public/island/palm.bin and palm.webp.
+// Turns the downloaded coconut palm (source.json) into public/island/palm.bin (a detailed and a light version) and palm.webp.
 // Run in a temp folder holding glb/palm.glb, with @gltf-transform/core, extensions, meshoptimizer and sharp installed:
 // node bake.mjs <output folder>
 import { NodeIO } from "@gltf-transform/core";
@@ -18,6 +18,7 @@ const pick = Number(process.env.PALM ?? 0), own = (part, tri) => { const m = mid
 // Stand it on the ground and turn and stretch it so that its crown sits where the simple palm's crown is
 const { foot, head } = trunks[pick], tall = HEAD[1] / (head[1] - foot[1]), dx = head[0] - foot[0], dz = head[2] - foot[2], turn = Math.atan2(HEAD[2], HEAD[0]) - Math.atan2(dz, dx), lean = Math.hypot(HEAD[0], HEAD[2]) / (Math.hypot(dx, dz) * tall || 1), W = 0.94 * tall;
 const place = (p) => { const y = p[1] - foot[1], t = Math.min(1, Math.max(0, y / (head[1] - foot[1]))), cx = foot[0] + dx * t, cz = foot[2] + dz * t, ax = dx * t * lean * tall, az = dz * t * lean * tall, x = ax + (p[0] - cx) * W, z = az + (p[2] - cz) * W; return [x * Math.cos(turn) - z * Math.sin(turn), y * tall, x * Math.sin(turn) + z * Math.cos(turn)]; };
+const version = (far) => {
 const P = [], N = [], T = [], K = [], I = [];
 const add = (part, tris, goal, kind, flat = false) => {
   const seen = new Map(), pos = [], uv = [], idx = [], shift = kind === 1 ? Math.floor(Math.min(...tris.map((i) => part.uv[i * 2 + 1])) + 0.02) : 0;
@@ -29,11 +30,13 @@ const add = (part, tris, goal, kind, flat = false) => {
   return tri.length / 3;
 };
 const report = {}; const count = (name, v) => { report[name] = (report[name] ?? 0) + v; };
-count("trunk", add(trunkPart, trunks[pick].tri, 84, 3));
-for (const part of parts) { if (part === trunkPart) continue; for (const tri of pieces(part)) { if (!own(part, tri)) continue; if (/2Mat/.test(part.name)) count("fronds", add(part, tri, 18, 1, true)); else if (/4Mat/.test(part.name)) count("nuts", add(part, tri, 6, 2)); else if (/3Mat/.test(part.name)) count("stalks", add(part, tri, 3, 2.2)); else count("collar", add(part, tri, 12, 2.4)); } }
+count("trunk", add(trunkPart, trunks[pick].tri, far ? 12 : 84, 3));
+for (const part of parts) { if (part === trunkPart) continue; for (const tri of pieces(part)) { if (!own(part, tri)) continue; if (/2Mat/.test(part.name)) count("fronds", add(part, tri, far ? 4 : 18, 1, true)); else if (far) continue; else if (/4Mat/.test(part.name)) count("nuts", add(part, tri, 6, 2)); else if (/3Mat/.test(part.name)) count("stalks", add(part, tri, 3, 2.2)); else count("collar", add(part, tri, 12, 2.4)); } }
+return { P, N, T, K, I, report };
+};
 const four = (list) => Array.from({ length: list.length / 3 }, (_, i) => [list[i * 3], list[i * 3 + 1], list[i * 3 + 2], 0]).flat();
-const data = [Uint32Array.of(P.length / 3, I.length / 3), Int16Array.from(four(P), (v) => v * 2000), Int8Array.from(four(N), (v) => v * 127), Float32Array.from(T), Uint8Array.from(K, (v) => v * 50), Uint16Array.from(I)].map((a) => { const b = Buffer.from(a.buffer); return Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); });
+const both = [version(false), version(true)], data = both.flatMap(({ P, N, T, K, I }) => [Uint32Array.of(P.length / 3, I.length / 3), Int16Array.from(four(P), (v) => v * 2000), Int8Array.from(four(N), (v) => v * 127), Float32Array.from(T), Uint8Array.from(K, (v) => v * 50), Uint16Array.from(I)]).map((a) => { const b = Buffer.from(a.buffer); return Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]); });
 fs.writeFileSync(`${OUT}/palm.bin`, Buffer.concat(data)); const frond = root.listMaterials().find((m) => /2Mat/.test(m.getName())).getBaseColorTexture();
 await sharp(Buffer.from(frond.getImage())).resize(512, 512).webp({ quality: 82, alphaQuality: 90 }).toFile(`${OUT}/palm.webp`);
-const box = [0, 1, 2].map((k) => { const v = P.filter((_, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)].map((x) => x.toFixed(1)).join(".."); });
-console.log(report, "tris", I.length / 3, "corners", P.length / 3, "box", box.join("  "), "bytes", fs.statSync(`${OUT}/palm.bin`).size, fs.statSync(`${OUT}/palm.webp`).size, "uv", [0, 1].map((k) => { const v = T.filter((_, i) => i % 2 === k && K[i >> 1] === 1); return [Math.min(...v), Math.max(...v)].map((x) => x.toFixed(2)).join(".."); }).join(" "));
+for (const v of both) console.log(v.report, "tris", v.I.length / 3, "corners", v.P.length / 3);
+console.log("bytes", fs.statSync(`${OUT}/palm.bin`).size, fs.statSync(`${OUT}/palm.webp`).size);

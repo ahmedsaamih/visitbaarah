@@ -142,11 +142,12 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .stop-card { transition: opacity .5s; }
   .stop-card :is(h1, h2):focus { outline: 0; }
   main.flying .stop-card { opacity: 0; transition-duration: 0s; }
+  main.behind .stop:not(.told, .first) .stop-card { opacity: 0; pointer-events: none; transition-duration: .2s; }
   main.cut .stop-card, main.cut .flight canvas, main.cut .pins { opacity: 0 !important; transition: opacity .28s; }
   .stop { min-height: 100svh; margin-bottom: calc(100svh * var(--fly, 1)); padding: 52svh 12px 0; pointer-events: none; }
   .stop:last-child { margin-bottom: 0; padding-bottom: 48px; }
   /* Told stops: the words stand still on the scene, and the section is only the time to read them (opening.ts cuts them to the outline) */
-  .stop.told { height: 95svh; min-height: 0; margin-bottom: calc(100svh * var(--fly, 1) + 35svh); }
+  .stop.told { height: 135svh; min-height: 0; margin-bottom: calc(100svh * var(--fly, 1) + 35svh); }
   .live .told .stop-card { position: fixed; left: 0; right: 0; top: 73px; width: auto; height: calc(100svh - 73px); align-content: end; gap: 14px; padding: 0 24px 34px; border-radius: 0; background: none; box-shadow: none; color: #fff; pointer-events: none; transition: none; clip-path: inset(50%); }
   .live .told .stop-card h2 { margin-bottom: 4px; font-size: clamp(36px, 4.2vw, 60px); line-height: 1.03; text-wrap: balance; }
   .live .told .stop-card p { font-size: 18px; line-height: 1.5; color: inherit; }

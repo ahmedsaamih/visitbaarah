@@ -171,18 +171,19 @@ void main() {
   vOwn = aCol.rgb;
 #endif
   vec3 root = instanceMatrix[3].xyz; vK = aLeaf; vU = uv; vC = instanceColor; vH = clamp(position.y / 8., 0., 1.);
-  vec4 w = instanceMatrix * vec4(position, 1.);
-  float close = ratio(root), rank = hash(root.xz * .071 + 3.);
-  float keep = LIGHT > 0 ? smoothstep(.62, .74, close) * clamp((uShare - rank) * 9., 0., 1.) : 1.; // the light one shrinks away once hidden; from very high up some trees sink out of sight
-  vFade = LIGHT > 0 ? 1. : 1. - smoothstep(.78, .98, close);
-  if (keep < .01 || vFade < .01) { gl_Position = vec4(2., 2., 2., 1.); return; }
-  if (LIGHT > 0) w.xyz = root + (w.xyz - root) * keep;
+  vec4 w = instanceMatrix * vec4(position, 1.); w.w = 1.; // the corner used by the rank would bend it
+  float close = ratio(root), rank = instanceMatrix[0].w;
+  float keep = clamp((uShare - rank) * 70., 0., 1.); // some trees are left out, from high up or on slower devices: the same ones in both versions, or trees would pop up from nothing
+  // The change from light to detailed: both stand still, the detailed one fades in over the light one, which fades out only once it is covered
+  vFade = keep * (LIGHT > 0 ? smoothstep(.56, .74, close) : 1. - smoothstep(.76, .99, close));
+  if (vFade < .01) { gl_Position = vec4(2., 2., 2., 1.); return; }
 #if LIGHT < 1
   // Stiff trunk, bending crown: the lean grows with height. Fronds and leaves give way more than wood
   float g = gust(root.xz), high = max(position.y, 0.) / 8., own = hash(root.xz * .31) * 6.28, frond = step(.5, aLeaf) * step(aLeaf, 1.5);
   float lean = (.10 + .75 * g * g) * pow(high, 1.8) * (1. + frond * .5), rock = sin(uTime * (1.5 - .35 * high) + own) * (.03 + .17 * g) * pow(high, 1.8);
-  w.xz += WIND * (lean + rock) + vec2(-WIND.y, WIND.x) * rock * .4;
-  if (aLeaf < 1.5) w.xyz += (.02 + .10 * g) * (1. + frond) * sin(uTime * (3.1 + own * .2) + w.zxy * 1.9);
+  float calm = smoothstep(.55, .85, close); // both versions sway alike where they change places
+  w.xz += mix(WIND * (lean + rock) + vec2(-WIND.y, WIND.x) * rock * .4, WIND * (.12 + .10 * sin(uTime * 1.2 - dot(root.xz, WIND) * .05)) * position.y * .06, calm);
+  if (aLeaf < 1.5) w.xyz += (1. - calm) * (.02 + .10 * g) * (1. + frond) * sin(uTime * (3.1 + own * .2) + w.zxy * 1.9);
 #else
   w.xz += WIND * (.12 + .10 * sin(uTime * 1.2 - dot(root.xz, WIND) * .05)) * position.y * .06; // far away a gentle lean is enough
 #endif
@@ -223,7 +224,7 @@ void main() {
 #ifdef REAL
   else if (vK < 2.5) c = (vK < 2.1 ? mix(vec3(.36,.42,.14), vec3(.52,.37,.17), step(.5, fract(vC.r * 41. + floor(vU.x * 3.) * .37))) : vec3(.42,.38,.20)) * light(n) * .95;
 #endif
-  else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .62 + .34 * vH : .38 + .40 * vH);
+  else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .50 + .40 * vH : .38 + .40 * vH);
   else c = vec3(.45,.38,.30) * light(n) * (.92 + .08 * sin(vP.y * 9.)) * (.8 + .3 * vH) * 1.15;
 #endif
   gl_FragColor = vec4(atmos(c, vP), cover * vFade);

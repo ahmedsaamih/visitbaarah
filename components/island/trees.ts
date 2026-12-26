@@ -61,10 +61,10 @@ export function leafyTree(kind: number, cards: number, far = false) {
   for (const [x, y, z, w, h] of lobes) {
     const at = new Vector3(x, y, z), n = Math.max(far ? 1 : 5, Math.round((cards * w * w) / total));
     for (let i = 0; i < n; i++) {
-      const v = far ? 0.75 - (i / n) * 0.9 : 1 - ((i + 0.5) / n) * 1.62, a = i * 2.39996 + r() * 0.5, s = Math.sqrt(Math.max(0, 1 - v * v)), out = new Vector3(Math.cos(a) * s, v, Math.sin(a) * s);
-      const p = at.clone().add(new Vector3(out.x * w * (far ? 0.55 : 0.8), out.y * h * (far ? 0.6 : 0.8), out.z * w * (far ? 0.55 : 0.8)));
+      const v = far ? 0.92 - ((i + 0.5) / n) * 1.35 : 1 - ((i + 0.5) / n) * 1.62, a = i * 2.39996 + r() * 0.5, s = Math.sqrt(Math.max(0, 1 - v * v)), out = new Vector3(Math.cos(a) * s, v, Math.sin(a) * s);
+      const p = at.clone().add(new Vector3(out.x * w * (far ? 0.68 : 0.8), out.y * h * (far ? 0.70 : 0.8), out.z * w * (far ? 0.68 : 0.8)));
       // Cards lie roughly along the surface, tipped at random so edges stay ragged from every side
-      const face = out.clone().add(new Vector3((r() - 0.5) * 1.1, 0.35 + (r() - 0.5) * 0.7, (r() - 0.5) * 1.1)).normalize(), u = new Vector3(0, 1, 0).cross(face).normalize(), up = face.clone().cross(u), spin = r() * 6.283, size = (1.25 + r() * 0.5) * (0.62 + w * 0.16) * (far ? 1.75 : 1);
+      const face = out.clone().add(new Vector3((r() - 0.5) * 1.1, 0.35 + (r() - 0.5) * 0.7, (r() - 0.5) * 1.1)).normalize(), u = new Vector3(0, 1, 0).cross(face).normalize(), up = face.clone().cross(u), spin = r() * 6.283, size = (1.25 + r() * 0.5) * (0.62 + w * 0.16) * (far ? 1.5 : 1);
       const e = u.clone().multiplyScalar(Math.cos(spin)).addScaledVector(up, Math.sin(spin)).multiplyScalar(size), f = u.multiplyScalar(-Math.sin(spin)).addScaledVector(up, Math.cos(spin)).multiplyScalar(size);
       const corners = [p.clone().sub(e).sub(f), p.clone().add(e).sub(f), p.clone().add(e).add(f), p.clone().sub(e).add(f)];
       b.quad(corners, corners.map((q) => q.clone().sub(at).normalize().multiplyScalar(0.75).add(q.clone().sub(middle).normalize().multiplyScalar(0.5)).add(new Vector3(0, 0.12, 0)).normalize()), [[0.02, 0.03], [0.48, 0.03], [0.48, 0.97], [0.02, 0.97]], 0);
@@ -74,7 +74,7 @@ export function leafyTree(kind: number, cards: number, far = false) {
     for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; b.quad([low[i], high[i], high[j], low[j]], [low[i], high[i], high[j], low[j]].map(nn), [[0, 0], [0, 0], [0, 0], [0, 0]], 2); for (const q of [high[i], top, high[j]]) b.corner(q, nn(q), 0, 0, 2); }
   }
   if (far) { // one dark, rounded heart behind the clumps
-    const wide = Math.max(...lobes.map((l) => Math.hypot(l[0], l[2]) + l[3])) * 0.78, high = Math.max(...lobes.map((l) => l[1] + l[4])) * 0.9, low = Math.min(...lobes.map((l) => l[1] - l[4])), at = new Vector3(0, (high + low) / 2, 0), ring = (y: number, w: number) => Array.from({ length: 6 }, (_, i) => new Vector3(Math.cos((i / 6) * 6.283) * w, y, Math.sin((i / 6) * 6.283) * w)), a = ring(low, wide * 0.7), c = ring(mix(low, high, 0.55), wide), top = new Vector3(0, high, 0), nn = (q: Vector3) => q.clone().sub(at).normalize();
+    const wide = Math.max(...lobes.map((l) => Math.hypot(l[0], l[2]) + l[3])) * 0.60, high = Math.max(...lobes.map((l) => l[1] + l[4])) * 0.80, low = Math.min(...lobes.map((l) => l[1] - l[4])), at = new Vector3(0, (high + low) / 2, 0), ring = (y: number, w: number) => Array.from({ length: 6 }, (_, i) => new Vector3(Math.cos((i / 6) * 6.283) * w, y, Math.sin((i / 6) * 6.283) * w)), a = ring(low, wide * 0.7), c = ring(mix(low, high, 0.55), wide), top = new Vector3(0, high, 0), nn = (q: Vector3) => q.clone().sub(at).normalize();
     for (let i = 0; i < 6; i++) { const j = (i + 1) % 6; b.quad([a[i], c[i], c[j], a[j]], [a[i], c[i], c[j], a[j]].map(nn), [[0, 0], [0, 0], [0, 0], [0, 0]], 2); for (const q of [c[i], top, c[j]]) b.corner(q, nn(q), 0, 0, 2); }
   } else if (kind === MANGROVE) for (let i = 0; i < 9; i++) { // arching roots
     const a = i * 2.4, l = 2 + (i % 3) * 0.75, x = Math.cos(a), z = Math.sin(a);
@@ -98,14 +98,16 @@ export function leafyPalm(fronds: number, far = false) {
   return b.done();
 }
 
-/** The coconut palm for close up: a real model (scripts/island/palm/source.json) with its crown where leafyPalm has it. aLeaf: 1 frond, 2 nut, 2.2 and 2.4 stalks, 3 trunk. */
+/** The coconut palm: a real model (scripts/island/palm/source.json), detailed and light, with its crown where leafyPalm has it. aLeaf: 1 frond, 2 nut, 2.2 and 2.4 stalks, 3 trunk. */
 export async function realPalm(base: string) {
   const [data, picture] = await Promise.all([fetch(`${base}/palm.bin`).then((r) => { if (!r.ok) throw new Error("palm"); return r.arrayBuffer(); }), new TextureLoader().loadAsync(`${base}/palm.webp`)]);
-  const [corners, tris] = new Uint32Array(data, 0, 2), g = new BufferGeometry(); let at = 8; const next = (bytes: number) => { const from = at; at += Math.ceil(bytes / 4) * 4; return from; };
-  const p = new Int16Array(data, next(corners * 8), corners * 4), n = new Int8Array(data, next(corners * 4), corners * 4), uv = new Float32Array(data, next(corners * 8), corners * 2), kind = new Uint8Array(data, next(corners), corners), index = new Uint16Array(data, next(tris * 6), tris * 3);
-  g.setAttribute("position", new BufferAttribute(Float32Array.from({ length: corners * 3 }, (_, i) => p[Math.floor(i / 3) * 4 + (i % 3)] / 2000), 3)); g.setAttribute("normal", new BufferAttribute(n, 4, true)); g.setAttribute("uv", new BufferAttribute(uv, 2)); g.setAttribute("aLeaf", new BufferAttribute(Float32Array.from(kind, (v) => v / 50), 1)); g.setIndex(new BufferAttribute(index, 1));
+  let at = 0; const next = (bytes: number) => { const from = at; at += Math.ceil(bytes / 4) * 4; return from; };
+  const read = () => {
+    const [corners, tris] = new Uint32Array(data, next(8), 2), g = new BufferGeometry(), p = new Int16Array(data, next(corners * 8), corners * 4), n = new Int8Array(data, next(corners * 4), corners * 4), uv = new Float32Array(data, next(corners * 8), corners * 2), kind = new Uint8Array(data, next(corners), corners), index = new Uint16Array(data, next(tris * 6), tris * 3);
+    g.setAttribute("position", new BufferAttribute(Float32Array.from({ length: corners * 3 }, (_, i) => p[Math.floor(i / 3) * 4 + (i % 3)] / 2000), 3)); g.setAttribute("normal", new BufferAttribute(n, 4, true)); g.setAttribute("uv", new BufferAttribute(uv, 2)); g.setAttribute("aLeaf", new BufferAttribute(Float32Array.from(kind, (v) => v / 50), 1)); g.setIndex(new BufferAttribute(index, 1)); return g;
+  }, shape = read(), far = read();
   picture.flipY = false; picture.wrapS = picture.wrapT = RepeatWrapping; picture.minFilter = LinearMipmapLinearFilter; picture.anisotropy = 4;
-  return { shape: g, picture };
+  return { shape, far, picture };
 }
 
 /** Frangipani, pandanus and banana (scripts/island/plants/): real models in a detailed and a light version. Kinds follow PALM. */

@@ -16,6 +16,8 @@ import { SPOTS, type Spot, type SpotId } from "./spots";
 const RAD = Math.PI / 180;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** A fixed number from 0 to 1 for every tree. Trees above the share being drawn are left out, in their light and their detailed version alike. */
+const rankOf = (at: number) => ((((at / 2) * 2654435761) >>> 0) % 100003) / 100003;
 const CELL = 60, cell = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
 /** Starts from rest, arrives slower than it left. */
 const smooth = (t: number) => { const s = 1 - (1 - t) ** 1.18, r = 0.26; return s < r ? (s * s) / (2 * r * (1 - r)) : s > 1 - r ? 1 - (1 - s) ** 2 / (2 * r * (1 - r)) : (s - r / 2) / (1 - r); }; // even speed in between
@@ -117,19 +119,19 @@ export class World {
       if (!this.grove.has(key)) this.grove.set(key, []); this.grove.get(key)!.push(at);
     }
     const light = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 1 } }), full = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0 } });
-    const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(this.phone ? 8 : 9, true) : leafyTree(k, 6, true)));
+    const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(this.phone ? 8 : 9, true) : leafyTree(k, this.phone ? 11 : 14, true)));
+    const palms = coconut && [0, 1].map((LIGHT) => this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT, REAL: 1 }, uniforms: { uLeaf: { value: coconut.picture } } }));
     const real = (LIGHT: number, k: number) => this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT, PLANT: PLANTS[k] === "banana" ? 2 : 1 }, uniforms: { uLeaf: { value: plants!.picture }, uNear: this.plantNear } }), distant = plants ? PLANTS.map((_, k) => real(1, k)) : [];
     for (const [tile, list] of tiles) {
-      const kind = Number(tile.split(",")[0]), extra = kind - PALM - 1, mesh = new InstancedMesh(extra < 0 ? simple[kind] : (plants!.shapes.get(`${PLANTS[extra]}-far`) ?? plants!.shapes.get(PLANTS[extra]))!, extra < 0 ? light : distant[extra], list.length);
-      const rank = (at: number) => { let x = (data.getInt16(at, true) / 10) * 0.071 + 3, y = (data.getInt16(at + 2, true) / 10) * 0.071 + 3; const part = (v: number) => v - Math.floor(v); x = part(x * 123.34); y = part(y * 456.21); const d = x * (x + 45.32) + y * (y + 45.32); return part((x + d) * (y + d)); }; // same as hash() in the shaders
-      list.sort((a, b) => rank(a) - rank(b));
+      const kind = Number(tile.split(",")[0]), extra = kind - PALM - 1, mesh = new InstancedMesh(extra < 0 ? (kind === PALM && coconut?.far) || simple[kind] : (plants!.shapes.get(`${PLANTS[extra]}-far`) ?? plants!.shapes.get(PLANTS[extra]))!, extra < 0 ? (kind === PALM && palms?.[1]) || light : distant[extra], list.length);
+      list.sort((a, b) => rankOf(a) - rankOf(b));
       list.forEach((at, i) => { this.seat(at, m, c); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
-      mesh.computeBoundingSphere(); this.island.add(mesh); this.stands.push({ mesh, all: list.length });
+      mesh.computeBoundingSphere(); list.forEach((at, i) => { mesh.instanceMatrix.array[i * 16 + 3] = rankOf(at); }); // an unused corner of the matrix carries the rank to the shader
+      this.island.add(mesh); this.stands.push({ mesh, all: list.length });
     }
     // The detailed trees: a fixed number, always handed to whichever trees are closest to the camera
     const room = this.phone ? 150 : 330;
-    const nearPalm = coconut && this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0, REAL: 1 }, uniforms: { uLeaf: { value: coconut.picture } } });
-    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : coconut?.shape ?? leafyPalm(this.phone ? 18 : 24), (k === PALM && nearPalm) || full, k === PALM ? Math.round(room * 2) : k === MANGROVE ? Math.round(room * 0.6) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
+    for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : coconut?.shape ?? leafyPalm(this.phone ? 18 : 24), (k === PALM && palms?.[0]) || full, k === PALM ? Math.round(room * 2) : k === MANGROVE ? Math.round(room * 0.6) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
     if (plants) PLANTS.forEach((name, k) => { const mesh = new InstancedMesh(plants.shapes.get(name)!, real(0, k), Math.round([12, 70, 34][k] * (this.phone ? 0.5 : 1))); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); });
   }
 
@@ -164,7 +166,7 @@ export class World {
       const k = this.kindOf(at), plant = k > PALM; if (plant && Math.hypot(far, p.y) > 150) continue;
       if (plant && used[k] >= this.leafy[k].instanceMatrix.count) { cutPlants = Math.min(cutPlants, far); continue; }
       if (used[k] >= this.leafy[k].instanceMatrix.count) { cut = Math.min(cut, far); continue; }
-      this.seat(at, m, c); this.leafy[k].setMatrixAt(used[k], m); this.leafy[k].setColorAt(used[k]++, c);
+      this.seat(at, m, c); this.leafy[k].setMatrixAt(used[k], m); this.leafy[k].instanceMatrix.array[used[k] * 16 + 3] = rankOf(at); this.leafy[k].setColorAt(used[k]++, c);
     }
     // Always the same distance. Only if a grove is too dense for the number of detailed trees does it shrink, and then slowly
     const want = Math.min(full, cut === Infinity ? full : Math.hypot(Math.max(20, cut - slack), p.y) / 0.98), near0 = this.shared.uNear;

@@ -5,7 +5,7 @@ const b=await pw[engine].launch(engine==='chromium'?{args:['--use-angle=swiftsha
 const open=async(o={})=>{const c=await b.newContext({viewport:{width,height},...o}),p=await c.newPage();p.setDefaultTimeout(90000);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));await p.goto('http://localhost:3111/');await p.waitForSelector('.flight.ready');if(engine==='chromium')await p.evaluate(()=>{const w=island.world,r=w.renderer;r.render=()=>{};document.querySelector('.flight canvas').style.display='none'});return p};
 const y=p=>p.evaluate(()=>scrollY),wait=(p,s)=>p.waitForTimeout(s*1000);
 let p=await open();await wait(p,1.5);ok('waits first',await y(p)===0);await wait(p,5);const a=await y(p);ok('starts by itself',a>20,a);
-await p.evaluate(()=>scrollTo({top:9000,behavior:'instant'}));await wait(p,2);const c=await y(p);ok('lets go when someone scrolls',Math.abs(c-9000)<2,c);await wait(p,5);const d=await y(p);ok('goes on from there',d>9030&&d<14000,d);
+await p.evaluate(()=>scrollTo({top:9000,behavior:'instant'}));await wait(p,2);const c=await y(p);ok('lets go when someone scrolls',Math.abs(c-9000)<2,c);await wait(p,12);const d=await y(p);ok('goes on from there',d>9030&&d<14000,d);
 await p.keyboard.press('ArrowUp');await wait(p,1);const k=await y(p);await wait(p,1.5);ok('a key stops it',Math.abs(await y(p)-k)<3);
 await p.locator('.motion').click();await wait(p,6);const m=await y(p);await wait(p,2);ok('pause button stops it',Math.abs(await y(p)-m)<2);await p.locator('.motion').click();await wait(p,7);ok('and starts it again',await y(p)>m+20);
 if(width<900){await p.locator('.burger').click();const n=await y(p);await wait(p,6);ok('waits while the menu is open',Math.abs(await y(p)-n)<2);await p.locator('.burger').click()}
