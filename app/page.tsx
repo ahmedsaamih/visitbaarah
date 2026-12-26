@@ -207,7 +207,10 @@ export default async function HomePage() {
             <a href="https://sketchfab.com/3d-models/none-3bacf518167b46d78fef48ef9e0b7019" target="_blank" rel="noopener noreferrer">lobed coral</a> by thehydrous,
             <a href="https://sketchfab.com/3d-models/none-185e7c1dbf254b57b42b1979c45e4117" target="_blank" rel="noopener noreferrer">sport fishing boat</a> by BoatUS Foundation,
             <a href="https://sketchfab.com/3d-models/red-mangrove-tree-e806105d83bc440499495e62bb010f7a" target="_blank" rel="noopener noreferrer">mangrove tree</a> by SAVIA_Colombia,
-            <a href="https://sketchfab.com/3d-models/coconut-palm-26e787f2ff2e4c0fb004c3b0210805a3" target="_blank" rel="noopener noreferrer">coconut palm</a> by evolveduk, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified or recoloured for this page.
+            <a href="https://sketchfab.com/3d-models/coconut-palm-26e787f2ff2e4c0fb004c3b0210805a3" target="_blank" rel="noopener noreferrer">coconut palm</a> by evolveduk,
+            <a href="https://sketchfab.com/3d-models/realistic-hd-frangipani-tree-1350-6afe1892d9fb419993cdfe54721110e9" target="_blank" rel="noopener noreferrer">frangipani</a> by PlantCatalog,
+            <a href="https://sketchfab.com/3d-models/pandanus-bb595d7191994384b77067732706999a" target="_blank" rel="noopener noreferrer">pandanus</a> by tendo1111,
+            <a href="https://sketchfab.com/3d-models/small-banana-tree-63c7b826b3cd4d74a48e645e0d3e90fc" target="_blank" rel="noopener noreferrer">banana</a> by The_Structure_World, all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> and simplified or recoloured for this page.
             Other corals: scans by The Smithsonian Institution (CC0).
           </p>
         </details>

@@ -163,7 +163,13 @@ export const LEAF_VS = /* glsl */ `
 ${COMMON}${SWAP}
 attribute float aLeaf;
 varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH, vFade;
+#ifdef PLANT
+attribute vec4 aCol; varying vec3 vOwn;
+#endif
 void main() {
+#ifdef PLANT
+  vOwn = aCol.rgb;
+#endif
   vec3 root = instanceMatrix[3].xyz; vK = aLeaf; vU = uv; vC = instanceColor; vH = clamp(position.y / 8., 0., 1.);
   vec4 w = instanceMatrix * vec4(position, 1.);
   float close = ratio(root), rank = hash(root.xz * .071 + 3.);
@@ -187,8 +193,19 @@ export const LEAF_FS = /* glsl */ `
 ${COMMON}
 uniform sampler2D uLeaf;
 varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH, vFade;
+#ifdef PLANT
+varying vec3 vOwn;
+#endif
 void main() {
   vec3 n = normalize(vN), c; float cover = 1.; float d = length(vP - cameraPosition);
+#ifdef PLANT
+  c = vOwn;
+#if PLANT > 1
+  vec4 t = texture2D(uLeaf, vU, -.5); cover = clamp((t.a - .4) / max(fwidth(t.a), .0001) + .5, 0., 1.); if (cover < .02) discard; c = t.rgb;
+#endif
+  float leaf = step(vK, 1.25); c *= mix(1., vC.r, leaf);
+  c = c * light(n) * mix(1.08, .62 + .62 * clamp(vP.y / 5., 0., 1.), leaf) + c * vec3(1.,.95,.4) * leaf * (pow(max(dot(normalize(vP - cameraPosition), uSun), 0.), 3.) * .4 + .10 * max(dot(n, uSun), 0.)) * (1. - .75 * uDusk);
+#else
   if (vK < 1.5) {
     vec4 t = texture2D(uLeaf, vU, -.7); float cut = mix(.5, .3, clamp(d / 300., 0., 1.));
     cover = clamp((t.a - cut) / max(fwidth(t.a), .0001) + .5, 0., 1.); if (cover < .02) discard; // soft leaf edges
@@ -208,6 +225,7 @@ void main() {
 #endif
   else if (vK < 2.5) c = vC * light(n) * (LIGHT > 0 ? .62 + .34 * vH : .38 + .40 * vH);
   else c = vec3(.45,.38,.30) * light(n) * (.92 + .08 * sin(vP.y * 9.)) * (.8 + .3 * vH) * 1.15;
+#endif
   gl_FragColor = vec4(atmos(c, vP), cover * vFade);
 }`;
 

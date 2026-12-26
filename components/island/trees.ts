@@ -107,3 +107,20 @@ export async function realPalm(base: string) {
   picture.flipY = false; picture.wrapS = picture.wrapT = RepeatWrapping; picture.minFilter = LinearMipmapLinearFilter; picture.anisotropy = 4;
   return { shape: g, picture };
 }
+
+/** Frangipani, pandanus and banana (scripts/island/plants/): real models in a detailed and a light version. Kinds follow PALM. */
+export const PLANTS = ["frangipani", "pandanus", "banana"] as const;
+type PlantPart = { name: string; corners: number; tris: number; p: number; n: number; c: number; t: number; i: number };
+export async function realPlants(base: string) {
+  const [data, picture] = await Promise.all([fetch(`${base}/plants.bin`).then((r) => { if (!r.ok) throw new Error("plants"); return r.arrayBuffer(); }), new TextureLoader().loadAsync(`${base}/banana.webp`)]);
+  const head = new DataView(data).getUint32(0, true), start = 4 + head, shapes = new Map<string, BufferGeometry>();
+  for (const m of JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, head))) as PlantPart[]) {
+    const g = new BufferGeometry(), p = new Int16Array(data, start + m.p, m.corners * 4), c = new Uint8Array(data, start + m.c, m.corners * 4);
+    g.setAttribute("position", new BufferAttribute(Float32Array.from({ length: m.corners * 3 }, (_, i) => p[Math.floor(i / 3) * 4 + (i % 3)] / 3000), 3)); g.setAttribute("normal", new BufferAttribute(new Int8Array(data, start + m.n, m.corners * 4), 4, true));
+    g.setAttribute("aCol", new BufferAttribute(c, 4, true)); g.setAttribute("aLeaf", new BufferAttribute(Float32Array.from({ length: m.corners }, (_, i) => c[i * 4 + 3] / 50), 1));
+    g.setAttribute("uv", m.t < 0 ? new BufferAttribute(new Float32Array(m.corners * 2), 2) : new BufferAttribute(new Uint16Array(data, start + m.t, m.corners * 2), 2, true)); g.setIndex(new BufferAttribute(new Uint16Array(data, start + m.i, m.tris * 3), 1));
+    shapes.set(m.name, g);
+  }
+  picture.flipY = false; picture.minFilter = LinearMipmapLinearFilter; picture.anisotropy = 4;
+  return { shapes, picture };
+}

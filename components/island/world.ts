@@ -10,7 +10,7 @@ import * as glsl from "./shaders";
 import * as folk from "./people";
 import * as sea from "./reef";
 import * as make from "./shapes";
-import { KINDS, MANGROVE, PALM, leafPicture, leafyPalm, leafyTree, realPalm } from "./trees";
+import { KINDS, MANGROVE, PALM, PLANTS, leafPicture, leafyPalm, leafyTree, realPalm, realPlants } from "./trees";
 import { SPOTS, type Spot, type SpotId } from "./spots";
 
 const RAD = Math.PI / 180;
@@ -44,7 +44,7 @@ export class World {
   private island = new Group();
   private under = new Group();
   private shared = { uHole: { value: new Vector4() }, uHoleAt: { value: new Vector4() }, uNight: { value: 0 }, uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 220 }, uShare: { value: 1 }, uCrowd: { value: new Vector2(1, 0) }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
-  private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
+  private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private planted = false; private plantNear = { value: 130 }; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
   private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: sea.Swimmer[] = []; private seaPicture = { value: null as Texture | null }; private gone = false;
   private rings = new Map<number, ShaderMaterial>();
@@ -63,11 +63,11 @@ export class World {
 
   async load(base = "/island") {
     const loader = new TextureLoader(), memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8, large = this.renderer.capabilities.maxTextureSize >= (this.phone ? 8192 : 4096) && memory >= 4;
-    const [ground, shore, bin, sport, coconut] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); }), fleet.sportBoat(base).catch(() => null), realPalm(base).catch(() => null)]);
+    const [ground, shore, bin, sport, coconut, plants] = await Promise.all([loader.loadAsync(`${base}/ground-${large ? "4k" : "2k"}.webp`), loader.loadAsync(`${base}/shore.png`), fetch(`${base}/placements.bin`).then((r) => { if (!r.ok) throw new Error("placements"); return r.arrayBuffer(); }), fleet.sportBoat(base).catch(() => null), realPalm(base).catch(() => null), realPlants(base).catch(() => null)]);
     ground.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy()); ground.minFilter = LinearMipmapLinearFilter; ground.wrapS = ground.wrapT = ClampToEdgeWrapping;
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
     this.shared.uRipple.value = ripples(); this.shared.uNoise.value = grain();
-    this.addSea(ground, shore); this.addPlants(new DataView(bin), coconut); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
+    this.addSea(ground, shore); this.addPlants(new DataView(bin), coconut, plants); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
     // Prepare everything once, hidden parts included, so nothing has to be set up in the middle of a scroll
     this.camera.position.set(700, 150, 500); this.camera.lookAt(300, 0, 0); this.camera.updateMatrixWorld();
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -92,7 +92,8 @@ export class World {
     clouds.frustumCulled = false; clouds.renderOrder = 5; this.island.add(clouds);
   }
 
-  private addPlants(data: DataView, coconut: Awaited<ReturnType<typeof realPalm>> | null) {
+  private addPlants(data: DataView, coconut: Awaited<ReturnType<typeof realPalm>> | null, plants: Awaited<ReturnType<typeof realPlants>> | null) {
+    this.planted = !!plants;
     const houses = data.getUint32(0, true), all = data.getUint32(4, true), walls = data.getUint32(8, true), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0), c = new Color(), lamps: number[] = [];
     const homes = new InstancedMesh(make.house(), this.material(glsl.HOUSE_VS, glsl.HOUSE_FS, { side: DoubleSide }), houses);
     let o = 12;
@@ -117,8 +118,9 @@ export class World {
     }
     const light = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 1 } }), full = this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0 } });
     const simple = Array.from({ length: KINDS + 1 }, (_, k) => (k === PALM ? leafyPalm(this.phone ? 8 : 9, true) : leafyTree(k, 6, true)));
+    const real = (LIGHT: number, k: number) => this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT, PLANT: PLANTS[k] === "banana" ? 2 : 1 }, uniforms: { uLeaf: { value: plants!.picture }, uNear: this.plantNear } }), distant = plants ? PLANTS.map((_, k) => real(1, k)) : [];
     for (const [tile, list] of tiles) {
-      const mesh = new InstancedMesh(simple[Number(tile.split(",")[0])], light, list.length);
+      const kind = Number(tile.split(",")[0]), extra = kind - PALM - 1, mesh = new InstancedMesh(extra < 0 ? simple[kind] : (plants!.shapes.get(`${PLANTS[extra]}-far`) ?? plants!.shapes.get(PLANTS[extra]))!, extra < 0 ? light : distant[extra], list.length);
       const rank = (at: number) => { let x = (data.getInt16(at, true) / 10) * 0.071 + 3, y = (data.getInt16(at + 2, true) / 10) * 0.071 + 3; const part = (v: number) => v - Math.floor(v); x = part(x * 123.34); y = part(y * 456.21); const d = x * (x + 45.32) + y * (y + 45.32); return part((x + d) * (y + d)); }; // same as hash() in the shaders
       list.sort((a, b) => rank(a) - rank(b));
       list.forEach((at, i) => { this.seat(at, m, c); mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); });
@@ -128,14 +130,15 @@ export class World {
     const room = this.phone ? 150 : 330;
     const nearPalm = coconut && this.material(glsl.LEAF_VS, glsl.LEAF_FS, { ...soft, defines: { LIGHT: 0, REAL: 1 }, uniforms: { uLeaf: { value: coconut.picture } } });
     for (let k = 0; k <= KINDS; k++) { const mesh = new InstancedMesh(k < KINDS ? leafyTree(k, this.phone ? 32 : 48) : coconut?.shape ?? leafyPalm(this.phone ? 18 : 24), (k === PALM && nearPalm) || full, k === PALM ? Math.round(room * 2) : k === MANGROVE ? Math.round(room * 0.6) : room); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); }
+    if (plants) PLANTS.forEach((name, k) => { const mesh = new InstancedMesh(plants.shapes.get(name)!, real(0, k), Math.round([12, 70, 34][k] * (this.phone ? 0.5 : 1))); mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set("#fff")); mesh.instanceMatrix.setUsage(DynamicDrawUsage); mesh.instanceColor!.setUsage(DynamicDrawUsage); this.leafy.push(mesh); this.island.add(mesh); });
   }
 
-  private kindOf(at: number) { const kind = this.groveData.getUint8(at + 4); return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }
+  private kindOf(at: number) { let kind = this.groveData.getUint8(at + 4); if (kind > 2) { if (this.planted) return PALM + (kind === 3 ? 1 : kind - 3); kind = kind === 5 ? 1 : 0; } return kind === 2 ? PALM : kind === 1 ? MANGROVE : Math.floor(((((at * 7919) % 1000) * 97) / 1000) % 1 * MANGROVE); }
   /** Place, size, direction and colour of a tree: the same for its light and its detailed version, so the change hardly shows. */
   private seat(at: number, m: Matrix4, c: Color) {
     const d = this.groveData, own = ((at * 7919) % 1000) / 1000, palm = d.getUint8(at + 4) === 2, s = (d.getUint8(at + 5) / 100) * (palm ? 1.05 : this.phone ? 1.3 : 1.12), tint = 0.92 + ((own * 53) % 1) * 0.2;
     m.compose(new Vector3(d.getInt16(at, true) / 10, 0, d.getInt16(at + 2, true) / 10), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), own * 6.28), new Vector3(s, s * (0.88 + ((own * 31) % 1) * 0.3), s));
-    if (palm) c.setRGB(0.36 * tint, 0.41 * tint, 0.2); else leafGreen(c, d.getUint8(at + 6) / 255, d.getUint8(at + 7) / 255, d.getUint8(at + 8) / 255, tint, (own * 71) % 1);
+    if (palm) c.setRGB(0.36 * tint, 0.41 * tint, 0.2); else if (this.planted && d.getUint8(at + 4) > 2) c.setScalar(tint); else leafGreen(c, d.getUint8(at + 6) / 255, d.getUint8(at + 7) / 255, d.getUint8(at + 8) / 255, tint, (own * 71) % 1);
   }
 
   /** Picks the trees in front of the camera, nearest first, until the detailed ones are used up. */
@@ -154,17 +157,19 @@ export class World {
       for (const at of list) near.push({ at, far: Math.hypot(this.groveData.getInt16(at, true) / 10 - p.x, this.groveData.getInt16(at + 2, true) / 10 - p.z) });
     }
     near.sort((a, b) => a.far - b.far);
-    const used = new Array(KINDS + 1).fill(0), m = new Matrix4(), c = new Color();
-    let cut = Infinity;
+    const used = new Array(this.leafy.length).fill(0), m = new Matrix4(), c = new Color();
+    let cut = Infinity, cutPlants = Infinity; // the frangipani, pandanus and banana turn detailed only close by
     for (const { at, far } of near) {
       if (far > reach) break;
-      const k = this.kindOf(at);
+      const k = this.kindOf(at), plant = k > PALM; if (plant && Math.hypot(far, p.y) > 150) continue;
+      if (plant && used[k] >= this.leafy[k].instanceMatrix.count) { cutPlants = Math.min(cutPlants, far); continue; }
       if (used[k] >= this.leafy[k].instanceMatrix.count) { cut = Math.min(cut, far); continue; }
       this.seat(at, m, c); this.leafy[k].setMatrixAt(used[k], m); this.leafy[k].setColorAt(used[k]++, c);
     }
     // Always the same distance. Only if a grove is too dense for the number of detailed trees does it shrink, and then slowly
     const want = Math.min(full, cut === Infinity ? full : Math.hypot(Math.max(20, cut - slack), p.y) / 0.98), near0 = this.shared.uNear;
     near0.value = now ? near0.value + (want - near0.value) * (want < near0.value ? 0.5 : 0.12) : want;
+    const wantPlants = Math.min(130, cutPlants === Infinity ? 130 : Math.hypot(Math.max(12, cutPlants - slack * 0.5), p.y) / 0.98); this.plantNear.value = now ? this.plantNear.value + (wantPlants - this.plantNear.value) * (wantPlants < this.plantNear.value ? 0.6 : 0.12) : wantPlants;
     this.leafy.forEach((mesh, k) => { mesh.count = used[k];
       for (const [part, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) { part.clearUpdateRanges(); part.addUpdateRange(0, used[k] * size); part.needsUpdate = true; } // send only what changed
     });
