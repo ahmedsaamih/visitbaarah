@@ -30,7 +30,7 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
   useEffect(() => {
     const el = canvas.current!, box = el.parentElement!, calm = matchMedia("(prefers-reduced-motion: reduce)");
     let world: World | null = null, frame = 0, gone = false, last = 0, clock = 12, at = -1, stop = -1, seen = -1, size = "", marks: { hold: number; leave: number; read: number; fly: number; top: number }[] = [], end = 0;
-    let wake = Infinity, held = false, auto = -1, speed = 0; // when auto scroll may go on; a finger is down; where auto scroll has got to (-1: off)
+    let wake = Infinity, auto = -1, trail = 0, speed = 0; // when auto scroll may go on; where it has got to (-1: off); where it was about a second ago
 
     // A stop is reached when its text comes up the screen and left when the text has mostly gone
     const widths = new Map<SpotId, number>(); // reading sizes from the page every frame is slow
@@ -52,24 +52,26 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     };
     /** Even numbers are arrivals: 2 to 3 is reading stop one, 3 to 4 is flying on to stop two. */
     const progress = () => {
-      const y = scrollY;
+      const y = auto < 0 ? scrollY : auto;
       for (let i = marks.length - 1; i >= 0; i--) if (y >= marks[i].hold) return y <= marks[i].leave || i === marks.length - 1 ? i * 2 + clamp((y - marks[i].hold) / Math.max(1, marks[i].leave - marks[i].hold)) : i * 2 + 1 + clamp((y - marks[i].leave) / (marks[i + 1].hold - marks[i].leave));
       return 0;
     };
     /** Left alone, the page scrolls itself to the end. Any scroll, touch or key takes over at once; later it goes on from there. */
     const drift = (now: number, dt: number) => {
-      const busy = held || now < wake || calm.matches || paused.current || world!.flying || scrollY >= end - 1
-        || document.querySelector(".burger[aria-expanded=true]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.isCollapsed === false;
+      const busy = now < wake || calm.matches || paused.current || world!.flying || (auto < 0 ? scrollY : auto) >= end - 1
+        || document.querySelector(".burger[aria-expanded=true]") || document.activeElement?.matches("a:focus-visible, button:focus-visible, summary:focus-visible") || getSelection()?.type === "Range";
       if (busy) { auto = -1; speed = 0; return; }
-      if (auto < 0) auto = scrollY;
+      if (auto < 0) auto = trail = scrollY;
       let i = marks.length - 1; while (i > 0 && auto < marks[i].hold) i--;
       const m = marks[i], next = marks[i + 1], reading = auto <= m.leave || !next, goal = reading ? m.read : pace((auto - m.leave) / (next.hold - m.leave), m.read, next.read, m.top);
       speed += (goal - speed) * (1 - Math.exp(-dt * 6));
-      auto = Math.min(end, auto + speed * dt); scrollTo({ top: auto, behavior: "instant" });
+      auto = Math.min(end, auto + speed * dt); trail = Math.max(trail + (auto - trail) * Math.min(1, dt), auto - 900); scrollTo({ top: auto, behavior: "instant" });
     };
     const touched = () => { auto = -1; wake = world ? performance.now() + RESUME : Infinity; };
-    const down = () => { held = true; touched(); }, up = (e: Event) => { if ((e as TouchEvent).touches?.length) return; held = false; touched(); };
-    const scrolled = () => { if (auto < 0 || Math.abs(scrollY - auto) > 3) touched(); };
+    // Finger, wheel, mouse and keys say when a person takes over. The page's own position can't: iPhones report it a moment late, so it is
+    // only believed when it is nowhere near the last second of the tour (a tap on the status bar, a jump by the browser)
+    const finger = () => { auto = -1; wake = world ? performance.now() + 8000 : Infinity; };
+    const scrolled = () => { if (auto < 0 || scrollY > auto + 60 || scrollY < trail - 60) touched(); };
     // The dark ground behind the headline fades as the headline leaves
     const headline = document.querySelector<HTMLElement>(`[data-stop="${stops[0]}"] .stop-card`)!;
     const dim = () => { shade.current!.style.opacity = clamp(1.25 - scrollY / (box.clientHeight * 0.62)).toFixed(3); headline.style.opacity = innerWidth < 900 ? clamp(1.2 - scrollY / (box.clientHeight * 0.3)).toFixed(3) : ""; };
@@ -122,14 +124,14 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       const section = target.closest<HTMLElement>("[data-stop]")!, to = stops.indexOf(section.dataset.stop as SpotId);
       if (!calm.matches && to !== stop) { world!.flyTo(to, performance.now() / 1000); main.classList.add("flying"); }
       history.pushState(null, "", hash);
-      section.scrollIntoView({ behavior: "instant" });
+      auto = -1; section.scrollIntoView({ behavior: "instant" });
       at = progress();
       const title = section.querySelector<HTMLElement>("h1, h2")!; title.tabIndex = -1; title.focus({ preventScroll: true });
     };
     go.current = (to) => { const id = stops[to]; if (world && id) jump(document.getElementById(id)!, to ? `#${id}` : location.pathname); };
     /** Back to the opening view behind a short fade: no scrolling back, no flight in reverse. */
     const restart = () => {
-      const top = () => { if (gone) return; history.replaceState(null, "", location.pathname); scrollTo({ top: 0, behavior: "instant" }); at = -1; seen = -1; const title = headline.querySelector<HTMLElement>("h1")!; title.tabIndex = -1; title.focus({ preventScroll: true }); wake = world ? performance.now() + START : Infinity; };
+      const top = () => { if (gone) return; auto = -1; history.replaceState(null, "", location.pathname); scrollTo({ top: 0, behavior: "instant" }); at = -1; seen = -1; const title = headline.querySelector<HTMLElement>("h1")!; title.tabIndex = -1; title.focus({ preventScroll: true }); wake = world ? performance.now() + START : Infinity; };
       if (calm.matches) return top();
       main.classList.add("cut"); setTimeout(() => { top(); setTimeout(() => main.classList.remove("cut"), 120); }, 300);
     };
@@ -161,8 +163,9 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
     dim(); addEventListener("scroll", dim, { passive: true }); document.addEventListener("click", click, true); addEventListener("pointermove", move, { passive: true });
     const keys = (e: KeyboardEvent) => { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) touched(); }, signal = new AbortController(), on = { passive: true, signal: signal.signal };
     addEventListener("scroll", scrolled, on); addEventListener("wheel", touched, on); addEventListener("keydown", keys, on);
-    addEventListener("touchstart", down, on); addEventListener("mousedown", touched, on); // no "held" for the mouse: letting go of a scrollbar is not reported
-    for (const name of ["touchend", "touchcancel"]) addEventListener(name, up, on);
+    for (const name of ["touchstart", "touchmove"]) addEventListener(name, finger, on);
+    addEventListener("mousedown", touched, on);
+    for (const name of ["touchend", "touchcancel"]) addEventListener(name, touched, on);
     document.addEventListener("visibilitychange", visible); el.addEventListener("webglcontextlost", lost);
     return () => { gone = true; signal.abort(); cancelAnimationFrame(frame); watch.disconnect(); main.classList.remove("flying"); removeEventListener("scroll", dim); document.removeEventListener("click", click, true); removeEventListener("pointermove", move); document.removeEventListener("visibilitychange", visible); el.removeEventListener("webglcontextlost", lost); world?.dispose(); };
   }, [stops]);
