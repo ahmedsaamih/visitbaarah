@@ -43,7 +43,7 @@ export class World {
   private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: sea.Swimmer[] = []; private seaPicture = { value: null as Texture | null }; private gone = false;
   private rings = new Map<number, ShaderMaterial>();
-  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number; long: number } | null = null; private drift = { x: 0, y: 0 }; private rest = new Map<number, number>(); private time: number | null = null;
+  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number; long: number } | null = null; private drift = { x: 0, y: 0 };
   private width = 1; private height = 1; private phone = false; private ratio = 1; private device = 1; private level = 0; private trees = 1; private pace: number[] = []; private before = 0; private useless = 0; private settled = false; private waitUntil = 0; private filled = 0;
 
   constructor(canvas: HTMLCanvasElement, private stops: SpotId[], phone: boolean) {
@@ -83,8 +83,7 @@ export class World {
     const sea = new Mesh(groundGrid(), this.material(glsl.GROUND_VS, glsl.GROUND_FS, { uniforms: { uGround: { value: ground }, uShore: { value: shore } } }));
     sea.renderOrder = 1; this.island.add(sea);
     const clouds = new InstancedMesh(new PlaneGeometry(2, 2), this.material(glsl.CLOUD_VS, glsl.CLOUD_FS, { transparent: true, depthWrite: false }), 13), r = random(5), m = new Matrix4();
-    for (let i = 0; i < 13; i++) { let a = r() * 6.28; const clear = (v: number) => [SPOTS.sky.turn, SPOTS.leaving.turn].every((t) => Math.cos(v - Math.PI / 2 + t * RAD) < 0.72); for (let k = 0; k < 40 && !clear(a); k++) a = r() * 6.28; // none between the island and the first or last view
-      const far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
+    for (let i = 0; i < 13; i++) { const a = r() * 6.28, far = 700 + r() * 1500, s = 240 + r() * 330; clouds.setMatrixAt(i, m.makeScale(s, s, s).setPosition(Math.cos(a) * far, 880 + r() * 420, Math.sin(a) * far)); }
     clouds.frustumCulled = false; clouds.renderOrder = 5; this.island.add(clouds);
   }
 
@@ -326,7 +325,7 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
   private pose(stop: number, stay: number) {
     const s: Spot = SPOTS[this.stops[stop]], narrow = this.width / this.height < 0.8;
     const dive = narrow && s.look[1] < -5; // on phones the dive looks a little higher, so there is open water for the big animals
-    return { look: dive ? [s.look[0], s.look[1] + 5, s.look[2]] : s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 10 : 18) + (this.rest.get(stop) ?? 0), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1) * (1.06 - 0.1 * stay), dusk: s.dusk ?? 0 };
+    return { look: dive ? [s.look[0], s.look[1] + 5, s.look[2]] : s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 12 : 16), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1), dusk: s.dusk ?? 0 };
   }
 
   /** Flies straight from wherever the camera is to stop `to`, instead of along the story. Call it, then render the new place. */
@@ -337,24 +336,19 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     const swing = ((((b.turn - a.turn) % 360) + 540) % 360) - 180, travel = Math.hypot(a.look[0] - b.look[0], a.look[2] - b.look[2]), lift = Math.sin(Math.PI * e);
     // Rise first, then cross, then come down: moving sideways while still close to the ground feels like being pulled away
     const across = calm01(e) * 0.35 + clamp(e * 1.04 - 0.02) * 0.65, rising = a.look[1] < b.look[1], height = calm01(rising ? e / 0.42 : (e - 0.58) / 0.42);
-    return { look: [mix(a.look[0], b.look[0], across), mix(a.look[1], b.look[1], height), mix(a.look[2], b.look[2], across)], turn: a.turn + swing * across, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(11, travel / 70), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * lift * travel * 0.4, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
+    return { look: [mix(a.look[0], b.look[0], across), mix(a.look[1], b.look[1], height), mix(a.look[2], b.look[2], across)], turn: a.turn + swing * across, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(18, travel / 45), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * lift * travel * 0.5, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
   }
 
   /** `seconds` is real time for clicked flights; `time` moves the water and animals; `pointer` is -0.5 to 0.5 across the screen. */
   render({ from, t, stay }: Place, time: number, seconds = time, pointer = { x: 0, y: 0 }) {
     const to = Math.min(from + 1, this.stops.length - 1), u = this.shared, done = this.trip ? clamp((seconds - this.trip.start) / this.trip.long) : 1;
-    // Resting at a place, the camera goes on circling slowly and eases to a halt. What it has turned stays with that place and
-    // flows into the next flight; unwinding it would make the camera swing back
-    const last = this.time ?? time; this.time = time;
-    for (const stop of this.rest.keys()) if (stop !== from && stop !== to) this.rest.delete(stop);
-    if (t === 0 && !this.trip) { const r = this.rest.get(from) ?? 0; this.rest.set(from, r + (7 - r) * (1 - Math.exp(-clamp(time - last, 0, 0.1) / 9))); }
     let view = this.between(this.pose(from, stay), this.pose(to, 0), smooth(t));
     if (this.trip && done < 1) view = this.between(this.trip.from, view, glide(done));
     else this.trip = null;
     this.now = view;
     const { far } = view, look = new Vector3(...view.look);
     this.drift.x += (pointer.x - this.drift.x) * 0.06; this.drift.y += (pointer.y - this.drift.y) * 0.06;
-    const turn = (view.turn + this.drift.x * 2) * RAD, tilt = clamp(view.tilt + this.drift.y * 1.2, 1, 85) * RAD;
+    const turn = (view.turn + this.drift.x * 7) * RAD, tilt = clamp(view.tilt + this.drift.y * 4, 1, 85) * RAD;
     const position = new Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(far).add(look);
     const under = position.y < 0.15;
     if (!under && position.y < 1.2) position.y = 1.2;

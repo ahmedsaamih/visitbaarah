@@ -140,8 +140,6 @@ for (let z = -1400; z < 1400; z += 8.6) for (let x = -1400; x < 1400; x += 8.6) 
   if (s > (bank ? 1.2 : -5)) continue;
   const g = greenness(px, pz), wet = at(toInland, px, pz), open = at(toSea, px, pz), town = inside([px, pz], VILLAGE);
   if (toLine([px, pz], [[211, -37], [192, 18]]) < 13 || (px > 205 && px < 262 && pz > -176 && pz < -76)) continue; // the Eid beaches
-  // The view of the mosque (camera from compass angles 100 to 155, see spots.ts) stays open
-  { const d = Math.hypot(px - MOSQUE[0], pz - MOSQUE[1]), a = (Math.atan2(px - MOSQUE[0], pz - MOSQUE[1]) * 180) / Math.PI; if (d < 62 && a > 92 && a < 160) continue; }
   if (Math.hypot(px - MOSQUE[0], pz - MOSQUE[1]) < 17 || Math.hypot(px - SHIPYARD[0], pz - SHIPYARD[1]) < 23) continue;
   const lived = town || nearHouse(px, pz, 24);
   if (inside([px, pz], PITCH) || g < (lived ? 0.3 : bank ? 0.3 : 0.62) || rand() > step(lived || bank ? 0.22 : 0.5, lived || bank ? 0.5 : 0.8, g) || roadNear([px, pz], 50) < (lived ? 3.6 : 5.5) || (lived && hits(px, pz, 0.9))) continue;
