@@ -1,3 +1,10 @@
+# Read this first
+
+**`HANDOFF.md` is the record of this project.** Read its "START HERE" section before doing anything, and update it at the end of every round of work.
+The Obsidian vault below exists only on the owner's Mac, not on the mini PC.
+
+---
+
 # Claude Memory — visitbaarah
 
 ## Vault location

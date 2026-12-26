@@ -1,0 +1,15 @@
+import {createRequire} from 'module';const pw=createRequire('/w/')('playwright');const [,,engine]=process.argv;let bad=0;const ok=(n,v,x='')=>{if(!v)bad++;console.log(v?'ok  ':'FAIL',engine,n,x)};
+const b=await pw[engine].launch(engine==='chromium'?{args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}:{});
+const open=async(o,init)=>{const c=await b.newContext({ignoreHTTPSErrors:true,...o});const p=await c.newPage();p.setDefaultTimeout(60000);p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));p.on('console',m=>m.type()==='error'&&p.errs.push(m.text()));if(init)await p.addInitScript(init);return p};
+const phone={viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'};
+let p=await open(phone);await p.goto('http://localhost:3111/');await p.waitForSelector('.flight.ready');
+const go=y=>p.evaluate(y=>scrollTo({top:y,behavior:'instant'}),y),at=async()=>{await p.waitForTimeout(1200);return p.evaluate(()=>island.at())};
+const H=await p.evaluate(()=>document.documentElement.scrollHeight-innerHeight);
+await go(H*.5);const a1=await at();await go(H);const e=await at();await go(H*.5);const a2=await at();ok('same scroll gives same view both ways',a1===a2,a1+' '+a2);ok('last stop reached',e>=22,e);await go(0);ok('back to the top',(await at())<1);
+for(const [hash,stop] of [['getting-here',1],['history',5],['nature',6],['culture',9]]){await p.goto('http://localhost:3111/contact');await p.locator('.burger').tap();await p.locator(`#site-nav a[href="/#${hash}"]`).tap();await p.waitForURL('**/#'+hash);await p.waitForSelector('.flight.ready');await p.waitForTimeout(3000);const v=await p.evaluate(h=>({at:island.at(),y:document.getElementById(h).closest('.stop').querySelector('.stop-card').getBoundingClientRect().top/innerHeight}),hash);ok('menu link '+hash,Math.floor(v.at/2)===stop&&v.y>0&&v.y<.75,JSON.stringify(v))}
+ok('no sideways scroll at 320',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ok('one h1, headings in order',await p.evaluate(()=>{let l=0,g=document.querySelectorAll('h1').length===1;for(const h of document.querySelectorAll('h1,h2,h3')){const n=+h.tagName[1];if(n>l+1)g=false;l=n}return g}));
+ok('no errors',!p.errs.length,p.errs.join('|').slice(0,300));await p.context().close();
+p=await open({...phone,reducedMotion:'no-preference'});await p.goto('http://localhost:3111/');await p.waitForSelector('.flight.ready');await p.locator('.motion').tap();ok('pause motion',await p.locator('.motion').getAttribute('aria-pressed')==='true');await p.context().close();
+p=await open(phone,()=>{const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...r){return /webgl/.test(t)?null:g.call(this,t,...r)}});await p.goto('http://localhost:3111/');await p.waitForSelector('.flight.failed');ok('without 3D: still picture and text',await p.getByText('Eid al-Adha: Dhigu Baiypen').count()===1&&/still/.test(await p.evaluate(()=>getComputedStyle(document.querySelector('.flight')).backgroundImage)));await p.context().close();
+console.log(engine,bad?bad+' FAILED':'ALL OK');await b.close();

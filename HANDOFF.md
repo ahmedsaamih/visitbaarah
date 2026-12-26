@@ -3,7 +3,67 @@
 **Site:** www.visitbaarah.com  
 **Purpose:** Island tourism & discovery platform for HA. Baarah, Haa Alif Atoll, Maldives.  
 **Stack:** Next.js 16 (App Router) · React 19 · TypeScript · Drizzle ORM · Neon PostgreSQL · Vercel Blob  
-**Last updated:** December 2026
+**Last updated:** 26 December 2026
+
+---
+
+## START HERE: the 3D island (branch `island-flight`)
+
+**The current work.** The homepage becomes one long scroll over a 3D Baarah: the camera flies from place to place and each stop shows its text. Everything is on branch `island-flight`.
+
+**Rules the owner has set**
+- **Nothing is pushed.** Commit locally only until the owner says "push". `main` is the live site and deploys on push.
+- **Send a short plan and wait for a yes before changing anything.** A reference link is an idea, not an order to redo everything.
+- Do not delete the Playwright Docker image (`mcr.microsoft.com/playwright:v1.56.1-noble`) or other big downloads without asking.
+- Test in WebKit (Safari) as well as Chrome, and say what was not tested.
+- Never invent facts about the island. Heritage positions and customs come from the owner.
+- **Update this section at the end of every round of work.**
+
+**See it:** http://192.168.100.39:3111 on the home Wi-Fi. If it is down: `bash scripts/island/check/setup.sh` (throwaway database, never the live one).
+
+### Files
+| File | What it does |
+|---|---|
+| `components/island/spots.ts` | Every stop: position (metres from the island's middle, x east, z south), camera angle, height, distance, light |
+| `components/island/Flight.tsx` | Ties the page's scroll to the camera; clicked flights, place names, arrows, small map |
+| `components/island/world.ts` | The 3D scene: ground, trees, houses, boats, both Eids, quality levels, camera path |
+| `components/island/shaders.ts` | The look: water, waves, wind, light, underwater |
+| `components/island/shapes.ts`, `trees.ts`, `people.ts`, `reef.ts` | Hand-built shapes: jetties, mosque, boats; trees; people and Maali; the reef dive |
+| `app/page.tsx`, `components/island/Stop.tsx` | The stops' text and order |
+| `public/island/` | Files the scene loads. Made by the scripts below, do not edit by hand |
+| `scripts/island/fetch.mjs`, `bake.mjs` | Download satellite, street and house data, then make the ground, trees and houses |
+| `scripts/island/reef/` | Sources, licences and slimming of the sea animals and corals |
+| `scripts/island/check/` | Test tools (below) |
+
+### Decisions and why
+- **Data:** ground from Copernicus Sentinel-2 (10 m pixels, so close-up detail is invented), streets and jetties from OpenStreetMap, 932 real house outlines from Google Open Buildings (CC BY 4.0). All credited on the page. Google Earth pictures are not allowed.
+- **House and village look** follows photos on maldivesvirtualtour.com, used only as reference.
+- **Stops, in order:** sky, harbour, village ("The people"), Kamanaa Magu, old mosque, Kalhuohfummi's building site, mangrove lagoons, wetland, reef, Dhigu Baiypen, Koadi, north beach (only when the admin has tours, food, photos or reviews), leaving.
+- **From the owner:** positions of Kamanaa Magu, the mosque and the ship site; Eid al-Adha has Dhigu Baiypen by the old jetty, Eid al-Fitr has Koadi and Bodu Beru by the new jetty, about 90% of residents join; no Bodu Mas on Baarah; no Rehendhi Khadeeja stop; Hanimaadhoo is 10 minutes by boat.
+- **Trees** change from light to detailed once, at a fixed distance, by fading. Earlier versions flickered.
+- **Quality** is chosen in the first seconds and only ever goes down (`measure()` in world.ts). Switching back and forth caused stutter.
+- **The ground is a grid**, not one huge sheet: a single sheet was imprecise and swallowed feet and shadows.
+- **Still mode** (animations off) draws only when something changes: after late loading, force a redraw (`seen = -1`).
+- **Mangrove lagoons are still water:** no waves there.
+- Maali faces are plain on purpose, so they don't look like caricatures.
+
+### Checking changes
+`setup.sh` puts the tools in `/tmp/iw`. All run under a memory cap: an uncapped 3D test once used up the whole PC's memory, which also runs Jarvis and Home Assistant.
+- `bash go.sh 1600x900 8` draws stop number 8 (counting from 0) to `out/1600-8.png`; `390x780` for a phone.
+- `bash gocam.sh name,x,y,z,turn,tilt,far,time` draws any view to `out/cam-name.png`.
+- `bash serve.sh` rebuilds and serves the site.
+- `bash eng.sh eng.mjs webkit 390x844 w reef mosque` photographs stops of the real page (`webkit` or `chromium`).
+- `bash eng.sh flow.mjs webkit` checks links, scrolling, headings and the page without 3D. Update its stop numbers when stops change.
+- Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
+
+### Open points
+- Laptop Chrome is still a bit rough; the owner's laptop draws on its Intel chip, not the RTX 3060. Accepted for now, optimise later.
+- Boats are the most cartoonish part: find a realistic dhoni and speedboat, or rebuild from photos. Show the options first.
+- Kamanaa Magu's text is thin: ask the owner why it matters.
+- The mosque's date differs between sources (1690s or about 1500), and which side its minaret stands on is a guess.
+- The reef text mentions eagle rays, but there is none in the scene.
+- The live site still says the boat takes 45 minutes. Needs the owner's yes to change.
+- Not tested: a real phone or laptop by me; the owner reports iPhone Safari is smooth.
 
 ---
 
@@ -42,7 +102,7 @@ All of these must be set in `.env.local` (local) or Vercel project settings (pro
 | `PLUNK_API_KEY` | Plunk transactional email API key (booking confirmations, review requests) |
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token for admin booking notifications |
 | `TELEGRAM_CHAT_ID` | Telegram chat/channel ID for those notifications |
-| `NEXT_PUBLIC_BASE_URL` | Full production URL e.g. `https://visitbaarah.mv` (used for sitemaps, OG URLs) |
+| `NEXT_PUBLIC_BASE_URL` | Full production URL e.g. `https://www.visitbaarah.com` (used for sitemaps, OG URLs) |
 
 ---
 

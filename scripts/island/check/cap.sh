@@ -1,0 +1,1 @@
+D=~/homeassistant/devtools; exec systemd-run --user --scope -q -p MemoryMax=2500M -p MemorySwapMax=0 env CHROME_BIN=$D/browsers/chromium_headless_shell-1194/chrome-linux/headless_shell LD_LIBRARY_PATH=$D/libroot/usr/lib/x86_64-linux-gnu nice -n 15 node "$@"

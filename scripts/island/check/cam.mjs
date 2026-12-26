@@ -1,0 +1,6 @@
+import {createRequire} from 'module';import http from 'http';import fs from 'fs';const {chromium}=createRequire('/home/ubuntu/homeassistant/devtools/')('playwright');
+const R='/home/ubuntu/projects/visitbaarah/public';const s=http.createServer((q,r)=>{const p=q.url.split('?')[0];try{if(p==='/')return r.end('<style>*{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas><script src=/b.js></script>');r.end(fs.readFileSync(p==='/b.js'?'b.js':R+p))}catch{r.statusCode=404;r.end()}}).listen(8124);
+const b=await chromium.launch({executablePath:process.env.CHROME_BIN,args:['--use-gl=angle','--use-angle=vulkan','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:1100,height:620}});p.on('console',m=>/GPU stall/.test(m.text())||console.log(m.text().slice(0,900)));p.on('pageerror',e=>console.log('ERR',e.message));
+await p.goto('http://127.0.0.1:8124/');await p.evaluate(()=>start(false));
+for(const a of process.argv.slice(2)){const [n,x,y,z,turn,tilt,far,t]=a.split(',');await p.evaluate(async v=>{w.pose=()=>({look:[+v.x,+v.y,+v.z],turn:+v.turn,tilt:+v.tilt,far:+v.far,dusk:0});for(let i=0;i<2;i++){w.render({from:3,t:0,stay:.5},+v.t);await new Promise(r=>setTimeout(r,1500))}},{x,y,z,turn,tilt,far,t});await p.screenshot({path:`out/cam-${n}.png`})}
+await b.close();s.close();

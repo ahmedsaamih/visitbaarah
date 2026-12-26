@@ -1,0 +1,1 @@
+nice docker run --rm --network host --ipc host --memory 2500m --memory-swap 2500m --cpus 3 --user $(id -u):$(id -g) -e HOME=/tmp -v /tmp/iw:/w -w /w mcr.microsoft.com/playwright:v1.56.1-noble timeout ${T:-250} node "$@"

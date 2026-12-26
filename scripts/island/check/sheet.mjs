@@ -1,0 +1,2 @@
+import {createRequire} from 'module';const sharp=createRequire('/home/ubuntu/projects/visitbaarah/')('sharp');const [,,out,cols,w,...f]=process.argv;const m=await sharp(f[0]).metadata(),W=+w,H=Math.round(W*m.height/m.width),C=+cols;
+await sharp({create:{width:W*C,height:H*Math.ceil(f.length/C),channels:3,background:'#000'}}).composite(await Promise.all(f.map(async(x,i)=>({input:await sharp(x).resize(W,H).toBuffer(),left:(i%C)*W,top:Math.floor(i/C)*H})))).png().toFile(out);
