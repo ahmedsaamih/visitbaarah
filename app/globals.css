@@ -142,7 +142,7 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .stop-card { transition: opacity .5s; }
   .stop-card :is(h1, h2):focus { outline: 0; }
   main.flying .stop-card { opacity: 0; transition-duration: 0s; }
-  .stop { min-height: 100svh; margin-bottom: 95svh; padding: 52svh 12px 0; pointer-events: none; }
+  .stop { min-height: 100svh; margin-bottom: calc(100svh * var(--fly, 1)); padding: 52svh 12px 0; pointer-events: none; }
   .stop:last-child { margin-bottom: 0; padding-bottom: 48px; }
   .stop-anchor { position: absolute; top: 0; }
   .stop-card { display: grid; gap: 18px; padding: 26px 22px 28px; border-radius: 24px; background: #fff; box-shadow: 0 12px 44px rgb(0 20 40 / .26); pointer-events: auto; }
@@ -301,7 +301,7 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
     .hero.no-photo h1, .hero.no-photo .lead { max-width: 14em; }
     .cards { grid-template-columns: repeat(3, 1fr); }
     .flight { background-image: url("/island/still.webp"); }
-    .stop { margin-bottom: 110svh; padding: 34svh 0 0 max(var(--gap), calc((100vw - 1360px) / 2)); }
+    .stop { margin-bottom: calc(115svh * var(--fly, 1)); padding: 34svh 0 0 max(var(--gap), calc((100vw - 1360px) / 2)); }
     .stop:last-child { padding-bottom: 30svh; }
     .stop-card { width: min(460px, 40vw); padding: 34px 34px 36px; }
     .stop-card.wide { width: min(560px, 46vw); }

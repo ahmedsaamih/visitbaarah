@@ -31,7 +31,7 @@ function Items({ items, detail }: { items: Item[]; detail: (index: number) => { 
             {item.media[0] && <div className="pic"><Photo src={item.media[0].url} alt="" sizes="(min-width: 600px) 440px, 100vw" /></div>}
             <h3>{item.name}</h3>
             {kind && <p className="kind">{kind}</p>}
-            <p className="body">{item.shortDescription || item.description}</p>
+            {(item.shortDescription || item.description) && <p className="body">{item.shortDescription || item.description}</p>}
             {price && <p className="price">{price}</p>}
           </li>
         );
@@ -53,7 +53,7 @@ export default async function HomePage() {
     geo: { "@type": "GeoCoordinates", latitude: 6.814, longitude: 73.212 },
     ...(settings.heroImage && { image: settings.heroImage }),
   };
-  const beach = tours.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
+  const beach = tours.length > 0 || culturalEvents.length > 0 || menu.length > 0 || gallery.length > 0 || reviews.length > 0;
   const stops: SpotId[] = ["sky", "harbour", "village", "kamanaa", "mosque", "ship", "mangroves", "wetland", "reef", "baiypen", "koadi", ...(beach ? ["beach" as const] : []), "leaving"];
 
   return (
@@ -72,7 +72,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <Stop at="harbour" anchor="getting-here">
+      <Stop at="harbour" stops={stops} anchor="getting-here">
         <h2>Getting to Baarah</h2>
         <ol className="route">
           <li><h3>Fly from Malé to Hanimaadhoo</h3><p className="muted">A domestic flight from Velana International Airport to Hanimaadhoo (HAQ).</p></li>
@@ -92,7 +92,7 @@ export default async function HomePage() {
         <p><Link href="/contact" className="btn green">Ask about transfers</Link></p>
       </Stop>
 
-      <Stop at="village" anchor="places">
+      <Stop at="village" stops={stops} anchor="places">
         <h2>About 1,100 people call Baarah home</h2>
         <p>They fish, farm and run the shops, cafés and guesthouses you&apos;ll use. You stay in the village, eat what was caught that day, and say good morning to the same people all week.</p>
         {settings.aboutImage && <div className="card"><div className="pic"><Photo src={settings.aboutImage} alt="Life on Baarah" sizes="(min-width: 600px) 440px, 100vw" /></div></div>}
@@ -100,47 +100,46 @@ export default async function HomePage() {
         <p><Link href="/businesses" className="text-link">See every place on Baarah</Link></p>
       </Stop>
 
-      <Stop at="kamanaa">
+      <Stop at="kamanaa" stops={stops}>
         <h2>Kamanaa Magu</h2>
         <p>This road is part of Baarah&apos;s heritage. It runs straight across the island, from the village to the beach on the ocean side.</p>
       </Stop>
 
-      <Stop at="mosque">
+      <Stop at="mosque" stops={stops}>
         <h2>The old Friday mosque</h2>
         <p>Baarashu Hukuru Miskiy stands on a white coral-stone base, with timber lattice walls and its own small minaret.</p>
         <p>It is said to date from the 1690s, in the reign of Sultan Muhammad IV. It was repaired in 2002.</p>
         <p className="muted">Dress modestly, and ask before you go in.</p>
       </Stop>
 
-      <Stop at="ship" anchor="history">
+      <Stop at="ship" stops={stops} anchor="history">
         <h2>Where Kalhuohfummi was built</h2>
         <p>In the 1500s the Portuguese ruled the Maldives from Malé. Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
         <p>Islanders say she was built on this spot, out of sight among the mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
       </Stop>
 
-      <Stop at="mangroves" anchor="nature">
+      <Stop at="mangroves" stops={stops} anchor="nature">
         <h2>Lagoons that ring the island</h2>
         <p>Around 39 hectares of mangrove stand in shallow, milky water across ten parts of the island. Young reef fish shelter between the roots.</p>
       </Stop>
 
-      <Stop at="wetland">
+      <Stop at="wetland" stops={stops}>
         <h2>Protected by law</h2>
         <p>The government declared the mangrove a protected area in December 2018. Keep to the paths and take your litter with you.</p>
       </Stop>
 
-      <Stop at="reef">
+      <Stop at="reef" stops={stops}>
         <h2>Under the surface at Baarah Corner</h2>
         <p>The reef starts at 8 metres and drops to about 25. Divers come for grey reef sharks, turtles, eagle rays and, in season, mantas.</p>
       </Stop>
 
-      <Stop at="baiypen" anchor="culture">
+      <Stop at="baiypen" stops={stops} anchor="culture">
         <h2>Eid al-Adha: Dhigu Baiypen</h2>
         <p>Islanders gather on the beach by the old jetty and sit down together to one long, shared meal.</p>
         <p>Eid falls about 11 days earlier each year and rooms fill up, so <Link href="/contact" className="text-link">ask us for this year&apos;s dates</Link> before you book flights.</p>
-        {culturalEvents.length > 0 && <Items items={culturalEvents} detail={(i) => ({ kind: culturalEvents[i].period || culturalEvents[i].category })} />}
       </Stop>
 
-      <Stop at="koadi">
+      <Stop at="koadi" stops={stops}>
         <h2>Eid al-Fitr: Koadi and Bodu Beru</h2>
         <p>On the beach by the new jetty, people become Maali, dressed in palm leaves, masks and charcoal, and dance to the bodu beru drums. About nine in ten islanders take part.</p>
         <p>Visitors are guests, not an audience.</p>
@@ -148,7 +147,8 @@ export default async function HomePage() {
       </Stop>
 
       {beach && (
-        <Stop at="beach" wide>
+        <Stop at="beach" stops={stops} wide>
+          {culturalEvents.length > 0 && <div><h2>Island events</h2><Items items={culturalEvents} detail={(i) => ({ kind: culturalEvents[i].period || culturalEvents[i].category })} /></div>}
           {tours.length > 0 && <div><h2>Things to do</h2><Items items={tours} detail={(i) => ({ kind: tours[i].duration, price: priceText(tours[i].price, tours[i].priceUnit) })} /></div>}
           {menu.length > 0 && (
             <div>
@@ -184,7 +184,7 @@ export default async function HomePage() {
         </Stop>
       )}
 
-      <Stop at="leaving">
+      <Stop at="leaving" stops={stops}>
         <h2>Now come and see it</h2>
         <p>Tell us when you&apos;d like to come. We&apos;ll help with rooms, boats and dates.</p>
         <div className="btns">

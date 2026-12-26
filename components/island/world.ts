@@ -14,8 +14,9 @@ const RAD = Math.PI / 180;
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const CELL = 60, cell = (x: number, z: number) => Math.floor(x / CELL) * 1000 + Math.floor(z / CELL);
-/** Leaves gently and arrives more gently still. */
-const smooth = (t: number) => { const s = 1 - (1 - t) ** 1.35; return s * 0.18 + s * s * (3 - 2 * s) * 0.82; };
+/** Starts from rest, arrives slower than it left. */
+const smooth = (t: number) => { const s = 1 - (1 - t) ** 1.18, r = 0.26; return s < r ? (s * s) / (2 * r * (1 - r)) : s > 1 - r ? 1 - (1 - s) ** 2 / (2 * r * (1 - r)) : (s - r / 2) / (1 - r); }; // even speed in between
+const calm01 = (v: number) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
 /** For clicked flights: quick away, long slow-down. */
 const glide = (t: number) => { const s = 1 - (1 - t) ** 1.5; return s < 0.5 ? 4 * s ** 3 : 1 - (2 - 2 * s) ** 3 / 2; };
 const random = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -28,7 +29,7 @@ const ROUTE: [number, number][] = [[-820, -1620], [-690, -1290], [-600, -1050], 
 const DAY_SUN = new Vector3(0.55, 0.72, -0.42).normalize(), DUSK_SUN = new Vector3(-0.95, 0.13, -0.28).normalize();
 
 type Pose = { look: number[]; turn: number; tilt: number; far: number; dusk: number };
-const TRIP = 3.1; // seconds for a clicked flight
+const TRIP = 3.2; // seconds for a short clicked flight; longer ones get up to two more
 const LEVELS = [{ trees: 1, sharp: 1 }, { trees: 0.65, sharp: 1 }, { trees: 0.45, sharp: 0.87 }, { trees: 0.35, sharp: 0.75 }, { trees: 0.25, sharp: 0.62 }];
 
 export class World {
@@ -42,7 +43,7 @@ export class World {
   private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: sea.Swimmer[] = []; private seaPicture = { value: null as Texture | null }; private gone = false;
   private rings = new Map<number, ShaderMaterial>();
-  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number } | null = null; private drift = { x: 0, y: 0 };
+  private now: Pose | null = null; private trip: { from: Pose; start: number; to: number; long: number } | null = null; private drift = { x: 0, y: 0 };
   private width = 1; private height = 1; private phone = false; private ratio = 1; private device = 1; private level = 0; private trees = 1; private pace: number[] = []; private before = 0; private useless = 0; private settled = false; private waitUntil = 0; private filled = 0;
 
   constructor(canvas: HTMLCanvasElement, private stops: SpotId[], phone: boolean) {
@@ -253,9 +254,9 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     const bottom = new Mesh(sea.seaFloor(this.phone), this.material(glsl.SEA_VS, glsl.SEA_FS, { uniforms: { uMotion: { value: 4 }, uSea: this.seaPicture } })); bottom.position.copy(REEF); bottom.frustumCulled = false; this.under.add(bottom);
     const top = new Mesh(new PlaneGeometry(400, 400).rotateX(Math.PI / 2), this.material(glsl.GROUND_VS, glsl.SURFACE_FS, { side: DoubleSide })); top.position.set(REEF.x, 0, REEF.z); this.under.add(top);
     const r = random(5), m = new Matrix4(), q = new Quaternion(), shafts = new InstancedMesh(new PlaneGeometry(1, 1), this.material(glsl.SHAFT_VS, glsl.SHAFT_FS, { transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }), 9);
-    for (let i = 0; i < 9; i++) shafts.setMatrixAt(i, m.compose(new Vector3(REEF.x - 12 + r() * 30, -5.6, REEF.z - 24 + i * 6 + r() * 3), q.setFromAxisAngle(new Vector3(1, 0, 0), 0.22 + r() * 0.12).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 1.45)), new Vector3(1.6 + r() * 3.4, 15, 1)));
+    for (let i = 0; i < 9; i++) shafts.setMatrixAt(i, m.compose(new Vector3(REEF.x - 26 + r() * 34, -5.6, REEF.z - 34 + i * 8.4 + r() * 4), q.setFromAxisAngle(new Vector3(1, 0, 0), 0.22 + r() * 0.12).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 1.45)), new Vector3(1.6 + r() * 3.4, 15, 1)));
     shafts.frustumCulled = false; shafts.renderOrder = 6; this.under.add(shafts);
-    const n = this.phone ? 160 : 360, p = new Float32Array(n * 3), s = new Float32Array(n), g = new BufferGeometry(); for (let i = 0; i < n; i++) { p.set([REEF.x - 31 + r() * 30, REEF.y - 5 + r() * 13, REEF.z - 17 + r() * 34], i * 3); s[i] = 0.02 + r() * 0.035; }
+    const n = this.phone ? 160 : 360, p = new Float32Array(n * 3), s = new Float32Array(n), g = new BufferGeometry(); for (let i = 0; i < n; i++) { p.set([REEF.x - 48 + r() * 32, REEF.y - 7 + r() * 15, REEF.z - 20 + r() * 42], i * 3); s[i] = 0.02 + r() * 0.035; }
     g.setAttribute("position", new BufferAttribute(p, 3)); g.setAttribute("aSize", new BufferAttribute(s, 1)); const specks = new Points(g, this.material(glsl.SPECK_VS, glsl.SPECK_FS, { transparent: true, depthWrite: false, blending: AdditiveBlending })); specks.frustumCulled = false; specks.renderOrder = 7; this.under.add(specks);
   }
 
@@ -263,21 +264,29 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
   async loadReef(base = "/island") {
     const { models, picture } = await sea.loadModels(base, new TextureLoader()); if (this.gone) return;
     this.seaPicture.value = picture;
+    const narrow = this.phone ? 0.38 : 1; // a phone sees a narrow slice of the reef, so its life gathers there
     const r = random(21), life = new Group(), paint = (motion: number, defines = {}) => this.material(glsl.SEA_VS, glsl.SEA_FS, { side: DoubleSide, defines, uniforms: { uMotion: { value: motion }, uSea: this.seaPicture } });
     const coral = paint(0);
-    for (const [key, list] of sea.plantCorals(this.phone ? 0.42 : this.level > 0 ? 0.72 : 1, r, REEF, new Vector3(-28, 0, 3))) { const mesh = new InstancedMesh(models.get(key)!, coral, list.length); list.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); }); mesh.computeBoundingSphere(); life.add(mesh); }
-    const animal = (name: string, motion: number, size: number, centre: [number, number], loop: [number, number], high: number, speed: number, phase: number) => { const mesh = new InstancedMesh(models.get(name)!, paint(motion), 1); mesh.setColorAt(0, new Color(1, 1, 1)); mesh.frustumCulled = false; life.add(mesh); this.swimmers.push({ mesh, size, centre, r: loop, high, speed, phase }); };
-    animal("shark0", 1, 2, [-13, 0], [5.5, 13], 2.2, 0.13, 2.2); animal("shark0", 1, 1.7, [-3, 4], [10, 17], 4.4, 0.115, 2.5); animal("shark0", 1, 1.85, [-6, -4], [11, 14], 1.2, -0.12, 4.3);
-    animal("manta0", 2, 4.4, [-4, 2], [10, 13], 5, 0.085, 1.4); animal("turtle0", 3, 1.15, [-15, 1], [4.5, 6.5], 0.6, -0.08, 3.1);
+    for (const [key, list] of sea.plantCorals(this.phone ? 0.5 : this.level > 0 ? 0.72 : 1, narrow, r, REEF, new Vector3(-46, 0, 5))) { const mesh = new InstancedMesh(models.get(key)!, coral, list.length); list.forEach(({ m, c }, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, c); }); mesh.computeBoundingSphere(); life.add(mesh); }
+    const animal = (name: string, motion: number, size: number, centre: [number, number], loop: [number, number], high: number, speed: number, phase: number) => { const mesh = new InstancedMesh(models.get(name)!, paint(motion), 1); mesh.setColorAt(0, new Color(1, 1, 1)); mesh.frustumCulled = false; life.add(mesh); this.swimmers.push({ mesh, size, centre: [centre[0], 2 + (centre[1] - 2) * narrow], r: [loop[0], loop[1] * (this.phone ? 0.36 : 1)], high: high + (this.phone ? 1.8 : 0), speed, phase }); };
+    animal("shark0", 1, 2.1, [-20, 0], [7, 16], 1.6, 0.11, 2.2); animal("shark0", 1, 1.8, [-8, 5], [12, 21], 4.6, 0.095, 0.9); animal("shark0", 1, 1.9, [-12, -6], [12, 18], 0.8, -0.1, 4.3); animal("shark0", 1, 1.7, [-4, 8], [14, 22], 6, -0.085, 1.7);
+    animal("manta0", 2, 4.6, [-14, 3], [10, 17], 4.6, 0.075, 1.4); animal("manta0", 2, 3.9, [-6, -6], [13, 20], 6.6, 0.066, 4.4); animal("turtle0", 3, 1.25, [-27, 2], [4.5, 9], -4.6, -0.065, 3.1); animal("turtle0", 3, 1.05, [-16, -9], [6, 7], 1.2, 0.06, 0.6);
     const shoal = (name: string, many: number, size: number, centre: [number, number], squash: number, spread: [number, number], high: [number, number], speed: number, bunch: number, tint: string) => {
-      const count = Math.round(many * (this.phone ? 0.55 : 1)), from = models.get(name)!, g = new InstancedBufferGeometry(), way = new Float32Array(count * 4), loop = new Float32Array(count * 4), colour = new Float32Array(count * 3), c = new Color(tint).convertLinearToSRGB();
+      const count = Math.round(many * (this.phone ? 0.75 : 1)), from = models.get(name)!, g = new InstancedBufferGeometry(), way = new Float32Array(count * 4), loop = new Float32Array(count * 4), colour = new Float32Array(count * 3), c = new Color(tint).convertLinearToSRGB();
       for (const key of ["position", "normal", "aCol", "uv"]) g.setAttribute(key, from.getAttribute(key)); g.setIndex(from.getIndex());
-      for (let i = 0; i < count; i++) { const k = 0.85 + r() * 0.3; way.set([bunch ? (Math.floor(r() * 2) * 3.1) + (r() + r() - 1) * bunch : r() * 6.28, spread[0] + r() * spread[1], high[0] + r() * high[1], speed * (0.94 + r() * 0.12)], i * 4); loop.set([centre[0] + (r() - 0.5) * 1.5, centre[1] + (r() - 0.5) * 1.5, squash, size * (0.8 + r() * 0.4)], i * 4); colour.set([c.r * k, c.g * k, c.b * k], i * 3); }
+      for (let i = 0; i < count; i++) { const k = 0.85 + r() * 0.3; way.set([bunch ? (Math.floor(r() * 2) * 3.1) + (r() + r() - 1) * bunch : r() * 6.28, spread[0] + r() * spread[1], high[0] + r() * high[1], speed * (0.94 + r() * 0.12)], i * 4); loop.set([centre[0] + (r() - 0.5) * 1.5, 2 + (centre[1] - 2) * narrow + (r() - 0.5) * 1.5, squash * (this.phone ? 0.42 : 1), size * (0.8 + r() * 0.4)], i * 4); colour.set([c.r * k, c.g * k, c.b * k], i * 3); }
       g.setAttribute("aWay", new InstancedBufferAttribute(way, 4)); g.setAttribute("aLoop", new InstancedBufferAttribute(loop, 4)); g.setAttribute("instanceTint", new InstancedBufferAttribute(colour, 3)); g.instanceCount = count;
       const mesh = new Mesh(g, paint(1, { SHOAL: 1 })); mesh.position.copy(REEF); mesh.frustumCulled = false; life.add(mesh);
     };
-    shoal("snapper0", 62, 0.42, [-9, -3], 1.3, [4.5, 2.6], [0.2, 2], 0.10, 0.75, "#ffffff"); shoal("snapper1", 190, 0.3, [2, 3], 1.5, [8, 4], [3.2, 2.8], -0.13, 0.7, "#a9d4f2");
-    shoal("surgeon0", 34, 0.36, [-10, 5], 1.2, [3, 4], [-0.6, 2.4], -0.085, 1.1, "#d8dcf0"); shoal("butterfly0", 14, 0.24, [-14, 1], 1.4, [3, 4], [-0.8, 1.8], 0.06, 0, "#ffffff");
+    // Big shoals over the slope, a silver-blue stream of fusiliers above, and clouds of small orange fish over the coral heads
+    shoal("snapper0", 110, 0.46, [-19, -7], 1.3, [4.5, 3], [-2.4, 2.6], 0.085, 1.28, "#ffffff"); shoal("snapper0", 54, 0.4, [-24, 11], 1.2, [3, 2.6], [-4.4, 2], -0.08, 1.44, "#ffffff");
+    shoal("snapper1", 230, 0.32, [-8, 4], 1.7, [10, 4.5], [3.4, 2.6], -0.115, 1.2, "#5fb4f0"); shoal("snapper1", 150, 0.28, [-18, -4], 1.5, [9, 4], [1.2, 3], 0.12, 0.96, "#8ec9ef");
+    shoal("surgeon0", 44, 0.38, [-20, 8], 1.2, [4, 4], [-3.4, 3], -0.075, 1.76, "#d8dcf0"); shoal("surgeon0", 30, 0.34, [-15, -13], 1.2, [3, 4], [-1.6, 2.4], 0.07, 1.92, "#b9d6f5");
+    shoal("butterfly0", 18, 0.26, [-26, 1], 1.5, [4, 6], [-4.8, 2.4], 0.05, 0, "#ffffff"); shoal("butterfly0", 14, 0.25, [-14, 4], 1.4, [4, 6], [-1, 2], -0.05, 0, "#ffffff");
+    if (this.phone) { // the open water a phone looks into, above the slope
+      shoal("snapper1", 190, 0.4, [-19, 2], 1, [3, 6], [3.6, 5], -0.11, 0, "#5fb4f0"); shoal("snapper0", 90, 0.5, [-24, 2], 1, [2.5, 5], [1.4, 4], 0.09, 0, "#ffffff"); shoal("surgeon0", 34, 0.42, [-27, 2], 1, [2, 4], [0, 3.6], -0.08, 0, "#d8dcf0"); shoal("butterfly0", 14, 0.32, [-29, 2], 1, [2, 4], [-1, 3], 0.06, 0, "#ffffff");
+    }
+    for (const [x, z, h] of [[-27, -5, -4.4], [-21, 3, -2.8], [-24, 15, -4], [-13, -8, 0.2], [-11, 9, 0.8]]) shoal("snapper1", 52, 0.13, [x, z], 1.1, [0.5, 2.3], [h, 1.7], 0.16, 0, "#ff9a4a");
     for (const s of this.swimmers) sea.swim(s, 0, REEF);
     // Get it onto the graphics chip now, out of sight, so arriving at the reef causes no hitch
     const seen = this.under.visible; this.under.visible = true; this.under.add(life); await this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); this.under.visible = seen;
@@ -314,21 +323,24 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
 
   private pose(stop: number, stay: number) {
     const s: Spot = SPOTS[this.stops[stop]], narrow = this.width / this.height < 0.8;
-    return { look: s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 12 : 16), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1), dusk: s.dusk ?? 0 };
+    const dive = narrow && s.look[1] < -5; // on phones the dive looks a little higher, so there is open water for the big animals
+    return { look: dive ? [s.look[0], s.look[1] + 5, s.look[2]] : s.look, turn: s.turn + (stay - 0.5) * (s.far > 2000 ? 12 : 16), tilt: s.tilt, far: s.far * (narrow ? s.phone ?? 1.2 : 1), dusk: s.dusk ?? 0 };
   }
 
   /** Flies straight from wherever the camera is to stop `to`, instead of along the story. Call it, then render the new place. */
-  flyTo(to: number, seconds: number) { if (this.now) this.trip = { from: { ...this.now, look: [...this.now.look] }, start: seconds, to }; }
+  flyTo(to: number, seconds: number) { if (this.now) this.trip = { from: { ...this.now, look: [...this.now.look] }, start: seconds, to, long: TRIP + Math.min(2, Math.hypot(this.now.look[0] - SPOTS[this.stops[to]].look[0], this.now.look[2] - SPOTS[this.stops[to]].look[2]) / 900) }; }
 
   /** From one view to another: eased at both ends, pulling up and away in the middle, more so for longer trips. */
   private between(a: Pose, b: Pose, e: number): Pose {
     const swing = ((((b.turn - a.turn) % 360) + 540) % 360) - 180, travel = Math.hypot(a.look[0] - b.look[0], a.look[2] - b.look[2]), lift = Math.sin(Math.PI * e);
-    return { look: a.look.map((v, i) => mix(v, b.look[i], e)), turn: a.turn + swing * e, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(18, travel / 45), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * travel * 0.55, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
+    // Rise first, then cross, then come down: moving sideways while still close to the ground feels like being pulled away
+    const across = calm01(e) * 0.35 + clamp(e * 1.04 - 0.02) * 0.65, rising = a.look[1] < b.look[1], height = calm01(rising ? e / 0.42 : (e - 0.58) / 0.42);
+    return { look: [mix(a.look[0], b.look[0], across), mix(a.look[1], b.look[1], height), mix(a.look[2], b.look[2], across)], turn: a.turn + swing * across, tilt: mix(a.tilt, b.tilt, e) + lift * Math.min(18, travel / 45), far: Math.exp(mix(Math.log(a.far), Math.log(b.far), e)) + lift * lift * travel * 0.5, dusk: mix(a.dusk, b.dusk, smooth(clamp(e * 1.4 - 0.2))) };
   }
 
   /** `seconds` is real time for clicked flights; `time` moves the water and animals; `pointer` is -0.5 to 0.5 across the screen. */
   render({ from, t, stay }: Place, time: number, seconds = time, pointer = { x: 0, y: 0 }) {
-    const to = Math.min(from + 1, this.stops.length - 1), u = this.shared, done = this.trip ? clamp((seconds - this.trip.start) / TRIP) : 1;
+    const to = Math.min(from + 1, this.stops.length - 1), u = this.shared, done = this.trip ? clamp((seconds - this.trip.start) / this.trip.long) : 1;
     let view = this.between(this.pose(from, stay), this.pose(to, 0), smooth(t));
     if (this.trip && done < 1) view = this.between(this.trip.from, view, glide(done));
     else this.trip = null;

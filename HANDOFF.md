@@ -45,6 +45,9 @@
 - **The ground is a grid**, not one huge sheet: a single sheet was imprecise and swallowed feet and shadows.
 - **Still mode** (animations off) draws only when something changes: after late loading, force a redraw (`seen = -1`).
 - **Mangrove lagoons are still water:** no waves there.
+- **Flights:** the camera starts from rest, rises, crosses, then comes down; long flights get more scrolling (`flight()` in Stop.tsx) and more seconds when clicked. The owner found fast, sudden departures unpleasant.
+- **Reef on phones** has its own arrangement: a phone sees a strip about 9 m wide, so corals and shoals are gathered there and the view looks a little higher.
+- **Events from the admin** (Culture) show under "Island events" at the north beach stop, not in the Eid boxes: the owner asked for the Eid box to hold only its own text.
 - Maali faces are plain on purpose, so they don't look like caricatures.
 
 ### Checking changes
@@ -53,10 +56,19 @@
 - `bash gocam.sh name,x,y,z,turn,tilt,far,time` draws any view to `out/cam-name.png`.
 - `bash serve.sh` rebuilds and serves the site.
 - `bash eng.sh eng.mjs webkit 390x844 w reef mosque` photographs stops of the real page (`webkit` or `chromium`).
+- `bash eng.sh engm.mjs …` is the same with animations on. `bash cap.sh speed.mjs` compares how fast the camera leaves the reef with an older build (`b-old.js`).
+- Text from the database is cached for an hour: after changing test data, delete `.next/cache/fetch-cache` and serve again.
 - `bash eng.sh flow.mjs webkit` checks links, scrolling, headings and the page without 3D. Update its stop numbers when stops change.
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
+### Progress (newest first)
+- 26 Dec: reef filled with much more life, wider view, gentler flights; handoff started.
+- 26 Dec: reef rebuilt with real animal models and coral scans; four kinds of Maali.
+- 25 Dec: both Eids on the harbour beach; Kamanaa Magu, old mosque and Kalhuohfummi stops; real houses, jetties, palms, waves, wind.
+- 25 Dec: first version of the island flight.
+
 ### Open points
+- Reef: check smoothness on the owner's phone (about 0.7 million triangles there); loading can be optimised later.
 - Laptop Chrome is still a bit rough; the owner's laptop draws on its Intel chip, not the RTX 3060. Accepted for now, optimise later.
 - Boats are the most cartoonish part: find a realistic dhoni and speedboat, or rebuild from photos. Show the options first.
 - Kamanaa Magu's text is thin: ask the owner why it matters.

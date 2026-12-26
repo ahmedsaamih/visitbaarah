@@ -24,16 +24,16 @@ const hash = (i: number, j: number) => { const s = Math.sin(i * 127.1 + j * 311.
 const noise = (x: number, z: number) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j) * (1 - a) + hash(i + 1, j) * a) * (1 - b) + (hash(i, j + 1) * (1 - a) + hash(i + 1, j + 1) * a) * b; };
 
 /** How much of the bottom is reef rock (1) rather than sand (0). */
-export const rock = (x: number, z: number) => smooth(0.36, 0.56, noise(x / 11 + 3, z / 11 + 8) * 0.65 + noise(x / 4.6, z / 4.6 + 20) * 0.35 + smooth(-14, 16, x) * 0.1);
+export const rock = (x: number, z: number) => smooth(0.36, 0.56, noise(x / 11 + 3, z / 11 + 8) * 0.65 + noise(x / 4.6, z / 4.6 + 20) * 0.35 + smooth(-44, 10, x) * 0.12 + 0.05);
 /** Height of the sea floor around the stop, in metres: a slope up toward the island with coral heads standing on it. */
 export function floorAt(x: number, z: number) {
   const t = Math.min(1, Math.max(0, (14 - x) / 60)), r = rock(x, z);
   return -0.6 - 14 * t * t * (3 - 2 * t) + r * (0.7 + 2.6 * noise(x / 6.5 + 40, z / 6.5) + 0.7 * noise(x / 2.1, z / 2.1 + 9)) + (1 - r) * (Math.sin(x * 1.9 + noise(x / 3, z / 3) * 5) * 0.045 + noise(x / 5, z / 5) * 0.3);
 }
 export function seaFloor(phone: boolean) {
-  const n = phone ? 96 : 140, size = 150, pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [], at = (i: number) => { const v = (i / n) * 2 - 1; return Math.sign(v) * (0.45 * Math.abs(v) + 0.55 * v * v) * (size / 2); };
+  const n = phone ? 96 : 140, size = 176, pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [], at = (i: number) => { const v = (i / n) * 2 - 1; return Math.sign(v) * (0.45 * Math.abs(v) + 0.55 * v * v) * (size / 2); };
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-    const x = at(i) - 6, z = at(j), e = 0.25, d = new Vector3(floorAt(x - e, z) - floorAt(x + e, z), 2 * e, floorAt(x, z - e) - floorAt(x, z + e)).normalize(), hollow = floorAt(x, z) - (floorAt(x - 1.4, z) + floorAt(x + 1.4, z) + floorAt(x, z - 1.4) + floorAt(x, z + 1.4)) / 4;
+    const x = at(i) - 18, z = at(j), e = 0.25, d = new Vector3(floorAt(x - e, z) - floorAt(x + e, z), 2 * e, floorAt(x, z - e) - floorAt(x, z + e)).normalize(), hollow = floorAt(x, z) - (floorAt(x - 1.4, z) + floorAt(x + 1.4, z) + floorAt(x, z - 1.4) + floorAt(x, z + 1.4)) / 4;
     pos.push(x, floorAt(x, z), z); nor.push(d.x, d.y, d.z); col.push(rock(x, z), Math.min(1, Math.max(0, 0.5 + hollow * 0.6)), 0, 1);
     if (i < n && j < n) { const a = j * (n + 1) + i; index.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
   }
@@ -52,19 +52,22 @@ const CORALS: { name: string; size: [number, number]; sink: number; tints: strin
 ];
 
 /** Where each coral stands: crowded on the coral heads, in patches of the same kind, detailed ones only near the camera. */
-export function plantCorals(density: number, random: () => number, at: Vector3, eye: Vector3) {
-  const near = Math.round(150 * density), far = Math.round(640 * density), tiny = Math.round(300 * density), sets = new Map<string, { m: Matrix4; c: Color }[]>(), taken: [number, number, number][] = []; let a = 0, b = 0, t = 0;
-  for (let i = 0; i < 60000 && (a < near || b < far || t < tiny); i++) {
-    // Three sweeps: big corals close by, the reef behind them, then small ones filling the gaps between
-    const small = i % 3 === 2, close = i % 3 === 0, x = close ? -24 + random() * 22 : -25 + random() ** 0.85 * 60, z = close ? (random() - 0.5) * 36 : (random() - 0.5) * (small ? 46 : 92), d = Math.hypot(x - eye.x, z - eye.z), level = !small && d < 19 ? 0 : 1;
-    if (d < 5.5 || random() > rock(x, z) * 1.25 - 0.1 || (small ? t >= tiny || d > 26 : level ? b >= far || d < 19 : a >= near)) continue;
-    const kind = CORALS.filter((k) => !small || k.name === "cauliflower" || k.name === "lobed" || k.name === "finger" || k.name === "brain").map((k) => ({ k, s: k.likes(x) * (0.2 + noise(x / 5 + k.name.length * 31, z / 5 + k.name.charCodeAt(1) * 1.7) ** 2 * 2.2) * (0.7 + random() * 0.6) })).sort((p, q) => q.s - p.s)[0].k, s = small ? 0.22 + random() * 0.32 : kind.size[0] + random() ** 1.8 * (kind.size[1] - kind.size[0]);
-    if (taken.some(([u, v, w]) => Math.hypot(u - x, v - z) < (w + s) * (small ? 0.3 : 0.36))) continue;
-    taken.push([x, z, s]); if (small) t++; else if (level) b++; else a++;
+export function plantCorals(density: number, narrow: number, random: () => number, at: Vector3, eye: Vector3) {
+  const near = Math.round(185 * density), far = Math.round(430 * density), tiny = Math.round(760 * density), thickets = Math.round(760 * density), sets = new Map<string, { m: Matrix4; c: Color }[]>(), taken: [number, number, number][] = []; let a = 0, b = 0, t = 0, g = 0;
+  // Thickets: patches of one kind growing into each other, the way staghorn and table corals cover a healthy reef
+  const patches = Array.from({ length: 400 }, () => [eye.x + 7 + random() ** 1.7 * 58, eye.z - 2 + (random() - 0.5) * 66 * narrow] as const).filter(([x, z]) => rock(x, z) > 0.6).slice(0, 58).map(([x, z], i) => ({ x, z, r: 1.7 + random() * 2.4, kind: CORALS[[0, 1, 2, 0, 3, 5, 1, 2][i % 8]], tint: Math.floor(random() * 4), left: 13 + Math.floor(random() * 9) }));
+  for (let i = 0; i < 90000 && (a < near || b < far || t < tiny || g < thickets); i++) {
+    const turn = i % 4, small = turn === 2, close = turn === 0, patch = turn === 3 ? patches[Math.floor(random() * patches.length)] : undefined; if (turn === 3 && (!patch || patch.left < 1 || g >= thickets)) continue;
+    const spin = random() * 6.28, out = Math.sqrt(random()) * (patch?.r ?? 0), x = patch ? patch.x + Math.cos(spin) * out : close ? eye.x + 5 + random() * 20 : small ? eye.x + 5 + random() ** 1.7 * 46 : -30 + random() ** 0.9 * 62, z = patch ? patch.z + Math.sin(spin) * out : eye.z - 1 + (random() - 0.5) * (close ? 36 : small ? 48 : 104) * narrow, d = Math.hypot(x - eye.x, z - eye.z), level = small ? (d < 15 ? 1 : 2) : d < 19 ? 0 : d < 31 ? 1 : 2;
+    if (d < 6 || (patch ? rock(x, z) < 0.3 : random() > rock(x, z) * 1.35 - 0.08) || (patch ? false : small ? t >= tiny : level ? b >= far || d < 19 : a >= near)) continue;
+    const kind = patch?.kind ?? CORALS.filter((k) => !small || k.name === "cauliflower" || k.name === "lobed" || k.name === "finger" || k.name === "brain").map((k) => ({ k, s: k.likes(x + 14) * (0.2 + noise(x / 5 + k.name.length * 31, z / 5 + k.name.charCodeAt(1) * 1.7) ** 2 * 2.2) * (0.7 + random() * 0.6) })).sort((p, q) => q.s - p.s)[0].k, s = small ? 0.24 + random() * 0.38 : (kind.size[0] + random() ** 1.7 * (kind.size[1] - kind.size[0])) * (patch ? 0.95 : 1.05);
+    if (taken.some(([u, v, w]) => Math.hypot(u - x, v - z) < (w + s) * (patch ? 0.17 : small ? 0.24 : 0.28))) continue;
+    if (patch) { patch.left--; g++; }
+    taken.push([x, z, s]); if (small) t++; else if (!patch) { if (level) b++; else a++; }
     const e = 0.4, up = new Vector3(floorAt(x - e, z) - floorAt(x + e, z), 2 * e, floorAt(x, z - e) - floorAt(x, z + e)).normalize().lerp(new Vector3(0, 1, 0), 0.55).normalize();
     const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), up).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), random() * 6.28)), key = kind.name + level;
     if (!sets.has(key)) sets.set(key, []);
-    sets.get(key)!.push({ m: new Matrix4().compose(new Vector3(x, floorAt(x, z) + kind.sink * s, z).add(at), q, new Vector3(s, s * (0.85 + random() * 0.35), s)), c: new Color(kind.tints[Math.floor(random() * kind.tints.length)]).convertLinearToSRGB().multiplyScalar(0.92 + random() * 0.32) });
+    sets.get(key)!.push({ m: new Matrix4().compose(new Vector3(x, floorAt(x, z) + kind.sink * s, z).add(at), q, new Vector3(s, s * (0.85 + random() * 0.35), s)), c: new Color(kind.tints[patch ? patch.tint % kind.tints.length : Math.floor(random() * kind.tints.length)]).convertLinearToSRGB().multiplyScalar(0.92 + random() * 0.32) });
   }
   return sets;
 }

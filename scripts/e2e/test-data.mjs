@@ -3,8 +3,8 @@ const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.conne
 const H="https://wxjyakkmp6mrobzz.public.blob.vercel-storage.com/panoramic-aerial-view-of-mangroves-baarah-maldives-laccadive-sea-AAEF12644.jpg";
 await c.query("insert into settings(key,value,\"group\") values('hero_image_url',$1,'general') on conflict do nothing",[H]);
 if(process.argv[2]==="live"){
+ await c.query("insert into cultural_events(name,slug,category,period) values('Bodu Eid','bodu-eid','Festival','Eid al-Adha')");
  await c.query("insert into businesses(name,slug,business_type,short_description,address,is_featured) values('Kaaminee Stay','kaaminee-stay','other','Accommodations','Kaaminee ge',true)");
- await c.query("insert into cultural_events(name,slug,category,period,short_description) values('Bodu Eid','bodu-eid','Festival','Eid al-Adha','Three days of drums, masks and shared meals.')");
 }else{
  await c.query("insert into settings(key,value,\"group\") values('about_image_url',$1,'general'),('dining_image_url',$1,'general'),('social_instagram_url','instagram.com/visitbaarah','social') on conflict(key) do update set value=excluded.value",[H]);
  await c.query("update businesses set cover_photo_url=$1, address='Harbour road', connect_links='[{\"type\":\"whatsapp\",\"value\":\"6500101\"},{\"type\":\"instagram\",\"value\":\"@baarahview\"}]' where slug='baarah-view-guesthouse'",[H]);

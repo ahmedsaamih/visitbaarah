@@ -17,13 +17,13 @@ const MODELS = {
   snapper: { id: "fcd035d6", tris: [800, 220], turn: (x, y, z) => [z, y, -x], tile: 2, side: true },
   butterfly: { id: "f96d04dc", tris: [900], turn: (x, y, z) => [z, y, -x], tile: 3 },
   surgeon: { id: "5d3bbc2a", tris: [600], turn: (x, y, z) => { const c = Math.cos(0.36), s = Math.sin(0.36); return [z, x * s + y * c, -(x * c - y * s)]; }, tile: 4 },
-  branch: { id: "a45268ba", tris: [2900, 560], turn: (x, y, z) => [x, y, z] },
-  cauliflower: { id: "ec6c9d4d", tris: [2100, 380], turn: (x, y, z) => [x, y, z] },
-  brain: { id: "526ede8a", tris: [1500, 220], turn: (x, y, z) => [x, y, z] },
-  leaf: { id: "fcb22179", tris: [1700, 380], turn: (x, y, z) => [x, y, z] },
-  lobed: { id: "3bacf518", tris: [2100, 420], turn: (x, y, z) => [x, y, z], all: true },
-  finger: { id: "3b0705ef", tris: [2400, 520], turn: (x, y, z) => [x, y, z], above: -0.24 },
-  table: { id: "5e8f3939", tris: [2900, 600], turn: (x, y, z) => [x, y, z], above: -0.2 },
+  branch: { id: "a45268ba", tris: [5000, 900, 260], turn: (x, y, z) => [x, y, z] },
+  cauliflower: { id: "ec6c9d4d", tris: [3200, 560, 170], turn: (x, y, z) => [x, y, z] },
+  brain: { id: "526ede8a", tris: [2400, 360, 110], turn: (x, y, z) => [x, y, z] },
+  leaf: { id: "fcb22179", tris: [2400, 480, 170], turn: (x, y, z) => [x, y, z] },
+  lobed: { id: "3bacf518", tris: [3200, 580, 180], turn: (x, y, z) => [x, y, z], all: true },
+  finger: { id: "3b0705ef", tris: [4200, 800, 230], turn: (x, y, z) => [x, y, z], above: -0.24 },
+  table: { id: "5e8f3939", tris: [5000, 900, 260], turn: (x, y, z) => [x, y, z], above: -0.2 },
 };
 const pictures = [], records = [], blobs = [];
 let offset = 0;
