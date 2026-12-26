@@ -4,6 +4,7 @@ import {
   type Texture,
 } from "three";
 import * as fleet from "./boats";
+import { Opening } from "./opening";
 import * as glsl from "./shaders";
 import * as folk from "./people";
 import * as sea from "./reef";
@@ -35,6 +36,8 @@ const LEVELS = [{ trees: 1, sharp: 1 }, { trees: 0.65, sharp: 1 }, { trees: 0.45
 
 export class World {
   readonly camera = new PerspectiveCamera(38, 1, 1, 60000);
+  /** The hole into dusk, and the stop it opens at. */
+  readonly opening = new Opening(); openAt: SpotId | null = null;
   private renderer: WebGLRenderer;
   private scene = new Scene();
   private island = new Group();
@@ -54,7 +57,7 @@ export class World {
     // Graphics built into the processor start with fewer trees, so there is no slow first second
     const gl = this.renderer.getContext(), name = gl.getExtension("WEBGL_debug_renderer_info");
     if (name && /Intel|UHD|Iris|Radeon\(TM\) Graphics|Mali|SwiftShader|llvmpipe/i.test(String(gl.getParameter(name.UNMASKED_RENDERER_WEBGL)))) this.level = 1;
-    this.scene.add(this.island, this.under);
+    this.scene.add(this.island, this.under, ...this.opening.parts);
   }
 
   async load(base = "/island") {
@@ -368,6 +371,7 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     for (const [stop, paint] of this.rings) { const on = this.trip ? (stop === this.trip.to ? done * 3 - 2 : 0) : stop === from ? 1 - t * 2.4 : stop === to ? t * 3 - 2 : 0; paint.uniforms.uOn.value = clamp(on); }
     this.moveBoats(from, t, stay, time);
     if (under) for (const s of this.swimmers) sea.swim(s, time, REEF);
+    this.camera.updateMatrixWorld(); this.opening.set(this.openAt && this.project(this.openAt, true), this.width, this.height, this.renderer.getPixelRatio(), performance.now() / 1000);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -388,8 +392,8 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
   }
 
   /** Screen position of a stop's pin, or null when it is behind the camera or under water. */
-  project(id: SpotId) {
-    const [x, z] = SPOTS[id].pin, v = new Vector3(x, 4, z).project(this.camera);
+  project(id: SpotId, middle = false) {
+    const [x, z] = SPOTS[id].pin, look = SPOTS[id].look, v = (middle ? new Vector3(look[0], look[1] + 1, look[2]) : new Vector3(x, 4, z)).project(this.camera);
     return v.z > 1 || this.shared.uUnder.value ? null : { x: (v.x * 0.5 + 0.5) * this.width, y: (-v.y * 0.5 + 0.5) * this.height };
   }
   /** What the camera looks at, for the small map. */

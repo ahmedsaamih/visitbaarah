@@ -38,10 +38,12 @@
 | `scripts/island/check/` | Test tools (below) |
 
 ### In test on branch `text-reveal` (not on the live site)
-- **Why:** the owner found the white boxes rough while scrolling, "like a teleprompter" and out of tune with the island. Lesson taken from kprverse.com: text stands still, one thought at a time, and each place reveals it its own way.
-- **Test with three stops:** harbour (a wave leaves the words), Kalhuohfummi (burning paper in reverse), reef (words come into focus through moving light). The other stops still have boxes. If the owner likes it: Kamanaa Magu drawn along the road, mosque through opening lattice, mangroves out of still water, Dhigu Baiypen along the table, Koadi in time with the drums. If not: delete the branch.
-- **How:** `components/island/reveal.ts` draws a picture of the real page text on one small canvas (`.ink`); the text itself stays in the page for links, search and screen readers. `<Stop reveal="wave|burn|light" parts={n}>` with one `.beat` per part. The section's height is only reading time. Without WebGL or with reduced motion the text simply shows, without effects.
-- **Check:** `bash eng.sh tell.mjs webkit 390x844 ship 0.3` (settled), `bash eng.sh mid.mjs webkit 390x844 ship 0:0.5` (in between).
+- **Why:** the white boxes scroll like a teleprompter, look out of place and shake on the owner's iPhone. The owner wants a UI that makes people curious.
+- **The reference is https://shader.se** (screen recording from the owner): a point of light tears open with a ragged, sparkling edge, the next scene and its words are already inside. Follow the scroll both ways. Not the same colours, and it need not be a box.
+- **One place first: the old mosque.** Go on to the others only when the owner approves the design; send a plan before. The other stops still have the old boxes.
+- **Rejected on 26 Dec:** a wave over the harbour text ("looks like a mistake"), burning paper ("help box of an RPG game"; it was only an example), blurry underwater text (unreadable), and waits that were too long. Effects belong on the edge and the scene, never on the words.
+- **How:** `components/island/opening.ts`. Two full-screen layers drawn over the finished 3D picture: dusk (multiplies) and light (adds). The words are normal page text, cut to the same outline with `clip-path`. `<Stop told>` turns it on; the section's height is only reading time. Opens in about a second at most speed. Reduced motion: dusk and text without the edge. Without 3D: the old box.
+- **Check:** `bash eng.sh mid.mjs webkit 390x844 mosque 0.2 0.5 1` holds the opening at given sizes.
 - The live site was left as it is on purpose ("we are still building it"); its auto scroll is rough on the owner's iPhone. The pixel-carrying fix made that worse and is removed on this branch.
 
 ### Decisions and why

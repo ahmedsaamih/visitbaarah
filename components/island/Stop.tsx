@@ -1,4 +1,3 @@
-import type { Kind } from "./reveal";
 import { SPOTS, type Spot, type SpotId } from "./spots";
 
 /** Long flights get more scrolling, so the camera never has to rush: 1 for neighbours, up to 2.2 across the island. */
@@ -8,10 +7,10 @@ function flight(from: Spot, to?: Spot) {
   return Math.min(2.2, 1 + Math.max(0, far - 350) / 1300 + dive);
 }
 
-/** One stop of the flight. With `reveal`, the text stands still and appears in `parts` (each a .beat). `anchor` is the address used in menus, such as /#history. */
-export default function Stop({ at, stops, anchor, children, wide, reveal, parts = 1 }: { at: SpotId; stops: SpotId[]; anchor?: string; children: React.ReactNode; wide?: boolean; reveal?: Kind; parts?: number }) {
+/** One stop of the flight. `told`: no box; the text stands still inside an opening into dusk (opening.ts). `anchor` is the address used in menus, such as /#history. */
+export default function Stop({ at, stops, anchor, children, wide, told }: { at: SpotId; stops: SpotId[]; anchor?: string; children: React.ReactNode; wide?: boolean; told?: boolean }) {
   return (
-    <section className={reveal ? "stop told" : "stop"} data-stop={at} data-reveal={reveal} id={at} style={{ "--parts": parts, "--fly": flight(SPOTS[at], SPOTS[stops[stops.indexOf(at) + 1]]).toFixed(2) } as React.CSSProperties}>
+    <section className={told ? "stop told" : "stop"} data-stop={at} id={at} style={{ "--fly": flight(SPOTS[at], SPOTS[stops[stops.indexOf(at) + 1]]).toFixed(2) } as React.CSSProperties}>
       {anchor && <span id={anchor} className="stop-anchor" />}
       <div className={`stop-card ${wide ? "wide" : ""}`}>{children}</div>
     </section>

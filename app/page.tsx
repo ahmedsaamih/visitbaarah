@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Flight from "@/components/island/Flight";
-import More from "@/components/island/More";
 import Stop from "@/components/island/Stop";
 import type { SpotId } from "@/components/island/spots";
 import Gallery from "@/components/site/Gallery";
@@ -75,15 +74,14 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <Stop at="harbour" stops={stops} anchor="getting-here" reveal="wave" parts={3}>
+      <Stop at="harbour" stops={stops} anchor="getting-here">
         <h2>Getting to Baarah</h2>
-        <ol className="beats">
-          <li className="beat"><h3>Fly from Malé to Hanimaadhoo</h3><p className="muted">A domestic flight from Velana International Airport to Hanimaadhoo (HAQ).</p></li>
-          <li className="beat"><h3>Take a speedboat to Baarah</h3><p className="muted">It&apos;s 4.5 nautical miles, about 10 minutes. The boat comes in through a channel in the reef.</p></li>
-          <li className="beat"><h3>Get around the island</h3><p className="muted">You can walk most places. Buggies and taxis cover the rest.</p>
-        <div className="btns"><Link href="/contact" className="btn">Ask about transfers</Link>
+        <ol className="route">
+          <li><h3>Fly from Malé to Hanimaadhoo</h3><p className="muted">A domestic flight from Velana International Airport to Hanimaadhoo (HAQ).</p></li>
+          <li><h3>Take a speedboat to Baarah</h3><p className="muted">It&apos;s 4.5 nautical miles, about 10 minutes. The boat comes in through a channel in the reef.</p></li>
+          <li><h3>Get around the island</h3><p className="muted">You can walk most places. Buggies and taxis cover the rest.</p></li>
+        </ol>
         {services.length > 0 && (
-          <More label="See transport and prices" title="Transport and prices">
           <ul className="rows">
             {services.map((s) => (
               <li key={s.id}>
@@ -92,9 +90,8 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
-          </More>
-        )}</div></li>
-        </ol>
+        )}
+        <p><Link href="/contact" className="btn green">Ask about transfers</Link></p>
       </Stop>
 
       <Stop at="village" stops={stops} anchor="places">
@@ -110,20 +107,17 @@ export default async function HomePage() {
         <p>This road is part of Baarah&apos;s heritage. It runs straight across the island, from the village to the beach on the ocean side. Islanders hold it as a place of significance.</p>
       </Stop>
 
-      <Stop at="mosque" stops={stops}>
+      <Stop at="mosque" stops={stops} told>
         <h2>The old Friday mosque</h2>
         <p>Baarashu Hukuru Miskiy stands on a white coral-stone base, with timber lattice walls and its own small minaret.</p>
         <p>It is said to date from the 1690s, in the reign of Sultan Muhammad IV. It was repaired in 2002.</p>
         <p className="muted">Dress modestly, and ask before you go in.</p>
       </Stop>
 
-      <Stop at="ship" stops={stops} anchor="history" reveal="burn" parts={5}>
+      <Stop at="ship" stops={stops} anchor="history">
         <h2>Where Kalhuohfummi was built</h2>
-        <div className="beats"><p className="beat">In the 1500s the Portuguese ruled the Maldives from Malé.</p>
-        <p className="beat">Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
-        <p className="beat">Islanders say she was built on this spot, out of sight among the mangroves.</p>
-        <p className="beat">The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573.</p>
-        <p className="beat">The country still marks that victory every year as National Day.</p></div>
+        <p>In the 1500s the Portuguese ruled the Maldives from Malé. Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
+        <p>Islanders say she was built on this spot, out of sight among the mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
       </Stop>
 
       <Stop at="mangroves" stops={stops} anchor="nature">
@@ -136,10 +130,9 @@ export default async function HomePage() {
         <p>The government declared the mangrove a protected area in December 2018. Keep to the paths and take your litter with you.</p>
       </Stop>
 
-      <Stop at="reef" stops={stops} reveal="light" parts={2}>
+      <Stop at="reef" stops={stops}>
         <h2>Under the surface at Baarah Corner</h2>
-        <div className="beats"><p className="beat">The reef starts at 8 metres and drops to about 25.</p>
-        <p className="beat">Divers come for grey reef sharks, turtles, eagle rays and, in season, mantas.</p></div>
+        <p>The reef starts at 8 metres and drops to about 25. Divers come for grey reef sharks, turtles, eagle rays and, in season, mantas.</p>
       </Stop>
 
       <Stop at="baiypen" stops={stops} anchor="culture">
