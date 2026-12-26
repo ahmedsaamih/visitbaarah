@@ -64,6 +64,7 @@
 - Text from the database is cached for an hour: after changing test data, delete `.next/cache/fetch-cache` and serve again.
 - `bash eng.sh live.mjs webkit` looks at the published site without changing anything.
 - `bash eng.sh flow.mjs webkit` checks links, scrolling, headings and the page without 3D. Update its stop numbers when stops change.
+- **Before every push, build a clean copy in another folder** (`git clone . /tmp/clean`, link `node_modules`, `npx next build`). The first publish of the island failed because a test tool pointed at a path that exists only on this PC.
 - Never use `pkill -f` with a pattern that is also in your own command: it stops your own shell.
 
 ### Progress (newest first)
