@@ -68,7 +68,6 @@ export class World {
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
     this.shared.uRipple.value = ripples(); this.shared.uNoise.value = grain();
     this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
-    if (this.stops.includes("mangroves")) { this.hero = new Hero(); this.hero.warm(this.renderer); }
     // Prepare everything once, hidden parts included, so nothing has to be set up in the middle of a scroll
     this.camera.position.set(700, 150, 500); this.camera.lookAt(300, 0, 0); this.camera.updateMatrixWorld();
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -270,6 +269,8 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
 
   /** Loads the reef's life. Call when the first picture is up; without it the dive still shows sea floor and light. */
   async loadReef(base = "/island") {
+    if (this.stops.includes("mangroves")) await Hero.load(base, this.renderer).then((hero) => { if (!this.gone) this.hero = hero; }).catch(() => {}); // it comes before the reef; without it that stop simply has no tree
+    if (this.gone) return;
     const { models, picture } = await sea.loadModels(base, new TextureLoader()); if (this.gone) return;
     this.seaPicture.value = picture;
     const narrow = this.phone ? 0.38 : 1; // a phone sees a narrow slice of the reef, so its life gathers there
