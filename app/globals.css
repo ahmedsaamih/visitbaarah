@@ -151,7 +151,14 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
   .live .told .stop-card h2 { margin-bottom: 4px; font-size: clamp(36px, 4.2vw, 60px); line-height: 1.03; text-wrap: balance; }
   .live .told .stop-card p { font-size: 18px; line-height: 1.5; color: inherit; }
   .live .told .stop-card a { pointer-events: auto; }
-  .pins, .minimap, .controls { transition: opacity .35s; }
+  .live .told#ship .stop-card { gap: 11px; }
+  .live .told#ship .stop-card h2 { font-size: clamp(31px, 3.8vw, 54px); }
+  .live .told#ship .stop-card p { font-size: 16.5px; line-height: 1.45; }
+  .live .clear .stop-card { background: none; box-shadow: none; color: #fff; }
+  .live .clear .stop-card h2 { font-size: clamp(36px, 4.2vw, 60px); line-height: 1.03; }
+  .live .clear .credit { color: rgb(255 255 255 / .78); }
+  .live .clear .btn.line { color: #fff; }
+  .live .clear .btn.line:hover { background: #fff; border-color: #fff; color: var(--leaf); }
   .dusk .pins { opacity: 0; pointer-events: none; }
   .stop-anchor { position: absolute; top: 0; }
   .stop-card { display: grid; gap: 18px; padding: 26px 22px 28px; border-radius: 24px; background: #fff; box-shadow: 0 12px 44px rgb(0 20 40 / .26); pointer-events: auto; }
@@ -315,6 +322,8 @@ body { font-family: var(--font-body), system-ui, sans-serif; }
     .stop.told { margin-bottom: calc(115svh * var(--fly, 1) + 35svh); }
     .live .told .stop-card { right: auto; width: calc(max(var(--gap), (100vw - 1360px) / 2) + min(480px, 38vw)); align-content: center; gap: 20px; padding: 0 0 0 max(var(--gap), calc((100vw - 1360px) / 2)); }
     .live .told .stop-card p { font-size: 20px; }
+    .live .told#ship .stop-card { gap: 18px; }
+    .live .told#ship .stop-card p { font-size: 18px; }
     .stop-card { width: min(460px, 40vw); padding: 34px 34px 36px; }
     .stop-card.wide { width: min(560px, 46vw); }
     .stop-card .cards { grid-template-columns: 1fr; }

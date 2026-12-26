@@ -1,8 +1,11 @@
+import { BUMP_GLSL } from "./opening";
+
 /* Shared look: every material reads the same sun, sky and haze, so the island holds together. Colours are display values. */
 export const COMMON = /* glsl */ `
 uniform float uTime, uDusk, uUnder, uNear;
 uniform vec3 uSun;
 uniform sampler2D uNoise;
+uniform vec4 uHole; uniform vec4 uHoleAt; // mood, strength, radius, time; and x, y, screen height, pixels per CSS pixel
 const vec2 WIND = vec2(.83, .56);
 vec3 sky(vec3 d) {
   float h = clamp(d.y, 0., 1.), glow = max(dot(normalize(d), uSun), 0.);
@@ -15,6 +18,16 @@ vec3 light(vec3 n) { // sun plus sky, as a multiplier on the surface colour
   return mix(vec3(.50,.56,.62) * (.55 + .55 * up) + vec3(1.02,.94,.78) * s * .78, vec3(.25,.25,.40) * (.6 + .6 * up) + vec3(1.,.52,.28) * s * .55, uDusk);
 }
 vec3 blue(vec3 d) { return mix(vec3(.02,.20,.35), vec3(.16,.60,.70), smoothstep(-.35, .45, d.y)); }
+/** An old photograph of the scene, inside the opening only (opening.ts) */
+#ifdef VERTEX_STAGE
+vec3 aged(vec3 c) { return c; }
+#else
+vec3 aged(vec3 c) {
+  if (uHole.x < .5 || uHole.x > 1.5) return c;
+  float in1 = 1.; if (uHole.z < 1e5) { vec2 d = vec2(gl_FragCoord.x, uHoleAt.z * uHoleAt.w - gl_FragCoord.y) / uHoleAt.w - uHoleAt.xy; float a = atan(d.y, d.x); in1 = smoothstep(7., -7., length(d) - uHole.z * (1. + (${BUMP_GLSL}))); }
+  float l = dot(c, vec3(.32,.56,.12)); return mix(c, mix(vec3(.17,.105,.06), vec3(.97,.86,.67), smoothstep(.04, .86, l)), in1 * uHole.y);
+}
+#endif
 vec3 atmos(vec3 c, vec3 p) {
   vec3 v = p - cameraPosition; float d = length(v);
   if (uUnder > .5) {
@@ -24,7 +37,7 @@ vec3 atmos(vec3 c, vec3 p) {
   }
   c = mix(vec3(dot(c, vec3(.30,.59,.11))), c, .80); // photos of Baarah are calmer than the satellite's colours
   float f = 1. - exp(-pow(d / 9500., 1.7));
-  return mix(c, sky(normalize(vec3(v.x, max(v.y, 0.) + .02 * d, v.z))), f);
+  return aged(mix(c, sky(normalize(vec3(v.x, max(v.y, 0.) + .02 * d, v.z))), f));
 }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 /** Same kind of noise read from a small picture: much cheaper, for shading. */
@@ -146,6 +159,7 @@ void main() {
 
 /* Trees near the camera: leaf cards cut out by the picture, lit as one round mass, glowing a little against the sun. */
 export const LEAF_VS = /* glsl */ `
+#define VERTEX_STAGE
 ${COMMON}${SWAP}
 attribute float aLeaf;
 varying vec3 vP, vN, vC; varying vec2 vU; varying float vK, vH, vFade;
@@ -277,7 +291,8 @@ void main() {
 }`;
 
 /* Underwater: sea floor, corals and animals. uMotion: 0 stands still, 1 swims like a fish, 2 flaps like a manta, 3 rows like a turtle, 4 is the sea floor. */
-export const SEA_VS = /* glsl */ `${COMMON}
+export const SEA_VS = /* glsl */ `#define VERTEX_STAGE
+${COMMON}
 uniform float uMotion; attribute vec4 aCol;
 #ifdef SHOAL
 attribute vec4 aWay; attribute vec4 aLoop;
@@ -354,7 +369,7 @@ void main() {
   vec3 c = sky(vec3(d.x, d.y + .02, d.z));
   vec2 q = d.xz / (max(d.y, 0.) + .12) * 1.6; float w = cloud(q + uTime * .004) * .55 + cloud(q * 2.3) * .3 + cloud(q * 5.) * .15;
   c = mix(c, mix(vec3(1.), vec3(1.,.66,.50), uDusk), smoothstep(.52, .86, w) * .5 * smoothstep(.0, .16, d.y));
-  gl_FragColor = vec4(c, 1.);
+  gl_FragColor = vec4(aged(c), 1.);
 }`;
 
 /* Sea surface seen from below. */
@@ -383,8 +398,8 @@ void main() { vL = aLong; gl_Position = projectionMatrix * viewMatrix * vec4(pos
 export const RING_FS = /* glsl */ `uniform float uOn, uTime; varying float vL;
 void main() { if (vL > uOn * 1.02) discard; gl_FragColor = vec4(.98, .84, .58, .80 * smoothstep(0., .25, uOn)); }`;
 
-export const LAMP_VS = /* glsl */ `attribute float aSize; uniform float uScale, uDusk; varying float vA;
-void main() { vec4 v = viewMatrix * vec4(position, 1.); vA = uDusk; gl_PointSize = clamp(aSize * uScale / -v.z, 1.5, 60.); gl_Position = projectionMatrix * v; }`;
+export const LAMP_VS = /* glsl */ `attribute float aSize; uniform float uScale, uDusk, uNight; varying float vA;
+void main() { vec4 v = viewMatrix * vec4(position, 1.); vA = max(uDusk, uNight * .95); gl_PointSize = clamp(aSize * (1. + uNight * 1.6) * uScale / -v.z, 1.5 + uNight * 3.5, 60.); gl_Position = projectionMatrix * v; }`;
 export const LAMP_FS = /* glsl */ `varying float vA; void main() { float r = length(gl_PointCoord - .5) * 2.; float a = pow(max(1. - r, 0.), 2.2); gl_FragColor = vec4(vec3(1., .74, .36) * a * vA * 1.1, 1.); }`;
 
 export const WAKE_FS = /* glsl */ `uniform float uTime; varying vec2 vU; ${"float h(vec2 p){p=fract(p*vec2(123.3,456.2));p+=dot(p,p+45.3);return fract(p.x*p.y);} float ns(vec2 p){vec2 i=floor(p),f=fract(p);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}"}
@@ -394,7 +409,8 @@ void main() { float e = abs(vU.x * 2. - 1.), w = .12 + vU.y * .88; float arm = s
 export const SHADE_FS = /* glsl */ `varying vec2 vU; uniform float uDusk; void main() { vec2 e = smoothstep(vec2(0.), vec2(.03, .28), vU) * smoothstep(vec2(0.), vec2(.03, .28), 1. - vU); gl_FragColor = vec4(.01, .10, .12, e.x * e.y * mix(.62, .4, uDusk)); }`;
 
 /* People: arms and legs turn at the shoulder and hip. uMove is how lively they are: 1 dances, 0 sits and eats. */
-export const PEOPLE_VS = /* glsl */ `${COMMON}
+export const PEOPLE_VS = /* glsl */ `#define VERTEX_STAGE
+${COMMON}
 uniform float uMove, uDay; uniform vec2 uCrowd; attribute vec3 aCol; attribute vec2 aKind; varying vec3 vP, vN, vC; varying float vY;
 vec3 turnX(vec3 p, vec3 at, float a) { p -= at; float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z) + at; }
 void main() {

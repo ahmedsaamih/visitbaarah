@@ -7,10 +7,10 @@ function flight(from: Spot, to?: Spot) {
   return Math.min(2.2, 1 + Math.max(0, far - 350) / 1300 + dive);
 }
 
-/** One stop of the flight. `told`: no box; the text stands still inside an opening into dusk (opening.ts). `anchor` is the address used in menus, such as /#history. */
-export default function Stop({ at, stops, anchor, children, wide, told }: { at: SpotId; stops: SpotId[]; anchor?: string; children: React.ReactNode; wide?: boolean; told?: boolean }) {
+/** One stop of the flight. `told`: no box; the text stands still inside an opening into another mood (OPENINGS in opening.ts). `clear`: scrolls as usual, but without a box. `anchor` is the address used in menus, such as /#history. */
+export default function Stop({ at, stops, anchor, children, wide, told, clear }: { at: SpotId; stops: SpotId[]; anchor?: string; children: React.ReactNode; wide?: boolean; told?: boolean; clear?: boolean }) {
   return (
-    <section className={told ? "stop told" : "stop"} data-stop={at} id={at} style={{ "--fly": flight(SPOTS[at], SPOTS[stops[stops.indexOf(at) + 1]]).toFixed(2) } as React.CSSProperties}>
+    <section className={`stop${told ? " told" : ""}${clear ? " clear" : ""}`} data-stop={at} id={at} style={{ "--fly": flight(SPOTS[at], SPOTS[stops[stops.indexOf(at) + 1]]).toFixed(2) } as React.CSSProperties}>
       {anchor && <span id={anchor} className="stop-anchor" />}
       <div className={`stop-card ${wide ? "wide" : ""}`}>{children}</div>
     </section>

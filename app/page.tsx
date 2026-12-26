@@ -114,13 +114,13 @@ export default async function HomePage() {
         <p className="muted">Dress modestly, and ask before you go in.</p>
       </Stop>
 
-      <Stop at="ship" stops={stops} anchor="history">
+      <Stop at="ship" stops={stops} anchor="history" told>
         <h2>Where Kalhuohfummi was built</h2>
         <p>In the 1500s the Portuguese ruled the Maldives from Malé. Muhammad Thakurufaanu and his brothers, from nearby Utheemu, fought them from the sea in a boat called Kalhuohfummi.</p>
         <p>Islanders say she was built on this spot, out of sight among the mangroves. The brothers struck by night and were gone by morning, year after year, until they took Malé back in 1573. The country still marks that victory every year as National Day.</p>
       </Stop>
 
-      <Stop at="mangroves" stops={stops} anchor="nature">
+      <Stop at="mangroves" stops={stops} anchor="nature" told>
         <h2>Lagoons that ring the island</h2>
         <p>Around 39 hectares of mangrove stand in shallow, milky water across ten parts of the island. Young reef fish shelter between the roots.</p>
       </Stop>
@@ -186,7 +186,7 @@ export default async function HomePage() {
         </Stop>
       )}
 
-      <Stop at="leaving" stops={stops}>
+      <Stop at="leaving" stops={stops} clear>
         <h2>Now come and see it</h2>
         <p>Tell us when you&apos;d like to come. We&apos;ll help with rooms, boats and dates.</p>
         <div className="btns">

@@ -108,14 +108,20 @@ export default function Flight({ stops }: { stops: SpotId[] }) {
       map.current!.classList.toggle("on", !overview);
       const { x, z } = w.target; dot.current!.style.transform = `translate(${(clamp(x / 3600 + 0.5) * 100).toFixed(1)}cqw, ${(clamp(z / 3600 + 0.5) * 100).toFixed(1)}cqw)`;
     };
-    // Told stops: the text stands still inside an opening that grows from the place itself. It follows the scroll, but never faster than a second
+    // Told stops: the text stands still inside an opening that grows from an object in the scene. It plays by itself on arrival and never closes:
+    // flying on, the text and the mood fade back into daylight. The last view turns to night
     const told = new Map([...document.querySelectorAll<HTMLElement>(".stop.told")].map((e) => [e.id as SpotId, e.querySelector<HTMLElement>(".stop-card")!])); let opens = false;
     const open = (at: number, seconds: number) => {
-      const w = world!, hole = w.opening, near = [...told.keys()].find((id) => { const r = at - stops.indexOf(id) * 2; return r > -0.12 && r < 1.12; });
-      if (near && hole.open === 0) w.openAt = near;
-      const r = w.openAt ? at - stops.indexOf(w.openAt) * 2 : -1, goal = w.flying || !w.openAt ? 0 : clamp((r + 0.12) / 0.2) * clamp((1.12 - r) / 0.2), step = seconds * (w.flying ? 2.5 : 1);
-      hole.open = calm.matches ? Math.round(goal) : hole.open + clamp(goal - hole.open, -step, step); opens = hole.open !== goal || (goal > 0 && goal < 1);
-      main.classList.toggle("dusk", hole.open > 0.25);
+      const w = world!, hole = w.opening, where = (id: SpotId) => at - stops.indexOf(id) * 2, here = w.flying ? undefined : [...told.keys()].find((id) => where(id) > -0.06 && where(id) < 1.05);
+      if (here && !w.openAt) { w.openAt = here; hole.fade = calm.matches ? 1 : 0.001; hole.open = where(here) > 0.8 || calm.matches ? 1 : 0; } // coming back from below, it is already open
+      const before = `${hole.open} ${hole.fade} ${hole.night}`;
+      if (w.openAt) {
+        const stay = w.openAt === here; if (stay) hole.open = Math.min(1, hole.open + seconds * 0.72);
+        hole.fade = calm.matches ? Number(stay) : clamp(hole.fade + seconds * (stay ? (hole.open >= 1 ? 2 : 8) : -1.9)); if (hole.fade <= 0) { hole.open = 0; w.openAt = null; }
+      }
+      const dark = clamp((at - (stops.length - 1) * 2 + 0.8) / 0.65); hole.night = calm.matches ? Math.round(dark) : hole.night + clamp(dark - hole.night, -seconds * 1.4, seconds * 1.4);
+      opens = before !== `${hole.open} ${hole.fade} ${hole.night}`;
+      main.classList.toggle("dusk", hole.fade > 0.4 && hole.open > 0.35);
     };
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);

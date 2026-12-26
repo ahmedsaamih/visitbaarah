@@ -1,10 +1,11 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter,
-  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector2, Vector3, WebGLRenderer, InstancedBufferGeometry,
+  Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Points, Quaternion, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, SphereGeometry, TextureLoader, Vector2, Vector3, Vector4, WebGLRenderer, InstancedBufferGeometry,
   type Texture,
 } from "three";
 import * as fleet from "./boats";
-import { Opening } from "./opening";
+import { Hero } from "./hero";
+import { OPENINGS, Opening } from "./opening";
 import * as glsl from "./shaders";
 import * as folk from "./people";
 import * as sea from "./reef";
@@ -37,12 +38,12 @@ const LEVELS = [{ trees: 1, sharp: 1 }, { trees: 0.65, sharp: 1 }, { trees: 0.45
 export class World {
   readonly camera = new PerspectiveCamera(38, 1, 1, 60000);
   /** The hole into dusk, and the stop it opens at. */
-  readonly opening = new Opening(); openAt: SpotId | null = null;
+  readonly opening = new Opening(); openAt: SpotId | null = null; private hero: Hero | null = null;
   private renderer: WebGLRenderer;
   private scene = new Scene();
   private island = new Group();
   private under = new Group();
-  private shared = { uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 220 }, uShare: { value: 1 }, uCrowd: { value: new Vector2(1, 0) }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
+  private shared = { uHole: { value: new Vector4() }, uHoleAt: { value: new Vector4() }, uNight: { value: 0 }, uTime: { value: 0 }, uDusk: { value: 0 }, uUnder: { value: 0 }, uSun: { value: DAY_SUN.clone() }, uRipple: { value: null as Texture | null }, uCloud: { value: 1 }, uScale: { value: 800 }, uWide: { value: 4 }, uNear: { value: 220 }, uShare: { value: 1 }, uCrowd: { value: new Vector2(1, 0) }, uLeaf: { value: null as Texture | null }, uNoise: { value: null as Texture | null } };
   private grove = new Map<number, number[]>(); private groveData!: DataView; private leafy: InstancedMesh[] = []; private stands: { mesh: InstancedMesh; all: number }[] = []; private groveAt = { x: 1e9, z: 0, turn: 0, y: 0 };
   private boat!: Mesh; private feast = new Group(); private dance = new Group(); private wake!: Mesh; private afloat: { mesh: Mesh; y: number; size: number; long: number }[] = [];
   private swimmers: sea.Swimmer[] = []; private seaPicture = { value: null as Texture | null }; private gone = false;
@@ -67,6 +68,7 @@ export class World {
     shore.generateMipmaps = false; shore.minFilter = LinearFilter;
     this.shared.uRipple.value = ripples(); this.shared.uNoise.value = grain();
     this.addSea(ground, shore); this.addPlants(new DataView(bin)); this.addBoats(sport); this.addEid(); this.addRings(); this.addReef();
+    if (this.stops.includes("mangroves")) { this.hero = new Hero(); this.hero.warm(this.renderer); }
     // Prepare everything once, hidden parts included, so nothing has to be set up in the middle of a scroll
     this.camera.position.set(700, 150, 500); this.camera.lookAt(300, 0, 0); this.camera.updateMatrixWorld();
     await this.renderer.compileAsync(this.scene, this.camera);
@@ -99,7 +101,7 @@ export class World {
       const x = data.getInt16(o, true) / 10, z = data.getInt16(o + 2, true) / 10, a = data.getInt16(o + 4, true) / 1000;
       homes.setMatrixAt(i, m.compose(new Vector3(x, 0, z), q.setFromAxisAngle(up, a), new Vector3(data.getUint8(o + 6) / 5, data.getUint8(o + 8) / 10, data.getUint8(o + 7) / 5)));
       homes.setColorAt(i, c.setRGB(data.getUint8(o + 9) / 255, data.getUint8(o + 10) / 255, data.getUint8(o + 11) / 255));
-      if (i % 5 === 0) lamps.push(x + Math.cos(a) * 6, 4, z + Math.sin(a) * 6, 9);
+      if (i % 3 === 0) lamps.push(x + Math.cos(a) * 6, 4, z + Math.sin(a) * 6, 9);
     }
     this.island.add(homes);
     this.addLamps(lamps);
@@ -173,7 +175,7 @@ export class World {
     for (let i = 0; i < n; i++) { p.set(list.slice(i * 4, i * 4 + 3), i * 3); s[i] = list[i * 4 + 3]; }
     g.setAttribute("position", new BufferAttribute(p, 3)); g.setAttribute("aSize", new BufferAttribute(s, 1));
     const lamps = new Points(g, this.material(glsl.LAMP_VS, glsl.LAMP_FS, { transparent: true, depthWrite: false, blending: AdditiveBlending }));
-    lamps.renderOrder = 6; lamps.userData.night = true; this.island.add(lamps);
+    lamps.renderOrder = 92; /* over the night */ lamps.userData.night = true; this.island.add(lamps);
   }
 
   private addBoats(sport: BufferGeometry | null) {
@@ -188,6 +190,9 @@ export class World {
     for (let i = 0; i < shade.length; i += 2) { const [x, z, long, wide] = shade[i], under = new Mesh(new PlaneGeometry(long + 3, wide * 1.25 + 1.4).rotateX(-Math.PI / 2), dark); under.position.set(x - 0.8, 0.12, z + 0.6); under.rotation.y = shade[i + 1][0]; this.island.add(under); }
     const aged = this.material(glsl.SOLID_VS, glsl.SOLID_FS, { side: DoubleSide, defines: { AGED: 1 } });
     for (const [shape, x, y, z, turn] of [[make.shipyard(), 279.5, 1.35, -294, 82], [make.oldMosque(), 469.4, 0, 66.9, -1.9312 / RAD]] as const) { const mesh = new Mesh(shape, aged); mesh.position.set(x, y, z); mesh.rotation.y = turn * RAD; this.island.add(mesh); }
+    // What lights up before the view opens: the minaret, and the half-built hull
+    const tower = this.opening.glow("mosque", new make.Shape().box(8.24, 0.3, -3.16, 11.56, 4.36, 0.16, [1, 1, 1]).box(8.04, 4.3, -3.36, 11.76, 4.6, 0.36, [1, 1, 1]).build()), ship = this.opening.glow("ship", make.shipyard());
+    tower.position.set(469.4, 0, 66.9); tower.rotation.y = -1.9312; ship.position.set(279.5, 1.35, -294); ship.rotation.y = 82 * RAD; this.island.add(tower, ship);
     this.boat = moor(fast, ...ROUTE[0], 0, 1.3);
     this.wake = new Mesh(new PlaneGeometry(26, 120).rotateX(-Math.PI / 2).translate(0, 0.15, -62), this.material("varying vec2 vU; void main() { vU = vec2(uv.x, uv.y); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.); }", glsl.WAKE_FS, { transparent: true, depthWrite: false, side: DoubleSide }));
     this.island.add(this.wake);
@@ -371,8 +376,11 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
     for (const [stop, paint] of this.rings) { const on = this.trip ? (stop === this.trip.to ? done * 3 - 2 : 0) : stop === from ? 1 - t * 2.4 : stop === to ? t * 3 - 2 : 0; paint.uniforms.uOn.value = clamp(on); }
     this.moveBoats(from, t, stay, time);
     if (under) for (const s of this.swimmers) sea.swim(s, time, REEF);
-    this.camera.updateMatrixWorld(); this.opening.set(this.openAt && this.project(this.openAt, true), this.width, this.height, this.renderer.getPixelRatio(), performance.now() / 1000);
+    this.camera.updateMatrixWorld(); const hole = this.opening, ratio = this.renderer.getPixelRatio(), real = performance.now() / 1000, from3 = this.openAt && OPENINGS[this.openAt]?.from;
+    if (this.openAt) hole.mood = OPENINGS[this.openAt].mood;
+    hole.set(this.openAt, from3 ? this.onScreen(new Vector3(...from3)) : null, this.width, this.height, ratio, real); u.uHole.value.set(...hole.tint); u.uHoleAt.value.set(hole.x, hole.y, this.height, ratio); u.uNight.value = hole.night;
     this.renderer.render(this.scene, this.camera);
+    if (this.hero && this.openAt === "mangroves" && hole.fade > 0 && hole.open > 0) this.hero.draw(this.renderer, hole, this.width, this.height, hole.open, hole.fade, 0.6 + (this.stops[from] === "mangroves" ? stay * 2.6 + t * 1.5 : 0) + time * 0.10, real);
   }
 
   private moveBoats(from: number, t: number, stay: number, time: number) {
@@ -392,8 +400,9 @@ add(this.dance, folk.drummer(), 0.55, drums, white);
   }
 
   /** Screen position of a stop's pin, or null when it is behind the camera or under water. */
-  project(id: SpotId, middle = false) {
-    const [x, z] = SPOTS[id].pin, look = SPOTS[id].look, v = (middle ? new Vector3(look[0], look[1] + 1, look[2]) : new Vector3(x, 4, z)).project(this.camera);
+  project(id: SpotId) { const [x, z] = SPOTS[id].pin; return this.onScreen(new Vector3(x, 4, z)); }
+  private onScreen(point: Vector3) {
+    const v = point.project(this.camera);
     return v.z > 1 || this.shared.uUnder.value ? null : { x: (v.x * 0.5 + 0.5) * this.width, y: (-v.y * 0.5 + 0.5) * this.height };
   }
   /** What the camera looks at, for the small map. */
